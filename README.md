@@ -5,7 +5,7 @@
 Every guest gets a sealed letter: Keeper or Hollow. By day you walk the castle, do room tasks, read the ledgers and watch who lingers by the red candles. At the Round Table you accuse, defend and chalk a slate. At night the Hollow carry candles to the altar and choose a blade. The contract deals the roles, counts the votes and weighs the blade **under encryption**, then publishes only the verdict, with a KMS proof checked on chain.
 
 - **Play:** https://16-179-118-232.sslip.io (no wallet needed; the house pays the gas)
-- **Contract (Sepolia):** [`0xA08FaC99927dCB21c34b27905d24A02d48B15128`](https://eth-sepolia.blockscout.com/address/0xA08FaC99927dCB21c34b27905d24A02d48B15128?tab=contract), source verified (exact match on [Sourcify](https://repo.sourcify.dev/11155111/0xA08FaC99927dCB21c34b27905d24A02d48B15128), shown on Blockscout)
+- **Contract (Sepolia):** [`0xA08FaC99927dCB21c34b27905d24A02d48B15128`](https://eth-sepolia.blockscout.com/address/0xA08FaC99927dCB21c34b27905d24A02d48B15128?tab=contract), source verified on [Sourcify](https://repo.sourcify.dev/11155111/0xA08FaC99927dCB21c34b27905d24A02d48B15128) and shown on Blockscout. It's a bytecode match, not a full match: the contract is built without a metadata hash, so there is nothing for a full match to compare
 - **Code:** `chain/contracts/Hollowmere.sol` (the contract), `app/` (the game)
 
 ## Would it break if it were public?
@@ -25,8 +25,8 @@ Yes, at every step. That is why it's on FHE.
 
 1. **Open the link** → ENTER THE CASTLE → *Alone, with the house* → *Quick play* → pick a guest → TAKE YOUR SEAT. A wallet is made in your tab and the table is sealed on Sepolia. That takes about a minute; the Steward gives you a tour meanwhile, or skip it.
 2. **Read your letter.** Your tab decrypted it with your own key (EIP-712 user decryption). The seal chip in the top bar shows the game number.
-3. **Play a day.** Do a room task (it rolls a relic on chain, under encryption), go to the Round Table and chalk your slate. The verdict shows at once; the chip turns **PROVEN ✓** when the contract's KMS-proven count agrees.
-4. **At the end**, the Chronicle reads every role back from the contract (public decryption) and checks each one against what the castle showed.
+3. **Play a day.** Do a room task (it rolls a relic on chain, under encryption), go to the Round Table and chalk your slate. The verdict shows at once; the chip turns **PROVEN ✓** when the contract's KMS-proven count agrees. Nights work the same way: the castle works out the contract's verdict from the very moves it sends and shows it at once, and the chain proves it behind the play. If the chain ever disagrees, the game halts. A contract test plays random nights and checks the two always agree.
+4. **At the end**, the Chronicle reads every role back from the contract (public decryption) and checks each one against what the castle showed. Each day and night links to the transaction that handed its KMS proof to the contract.
 5. **Check it on Sepolia:** every game is `createGame`, then `submitDay` / `closeDay` / `resolveDay` and the night equivalents, on the contract above.
 
 With a friend: *Host a table* gives a four-letter code. Each person's own wallet is seated on chain and decrypts only their own letter. Push-to-talk voice at the Round Table.
@@ -71,8 +71,8 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 
 | Suite | Count | Command |
 |---|---|---|
-| Contract on the mock FHEVM, including HCU budgets | 28 | `cd chain && npx hardhat test` |
-| Game engine and castle world | 26 | `cd app && npm test` |
+| Contract on the mock FHEVM, including HCU budgets | 29 | `cd chain && npx hardhat test` |
+| Game engine and castle world | 27 | `cd app && npm test` |
 | End to end against a running chain | 4 | `cd app && npm run test:chain` (needs `npm run chain` and `npm run dev`) |
 
 ## Honest limits
@@ -81,6 +81,8 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 - **With friends, the host's tab runs the castle**, so it learns each friend's role. Each friend still decrypts their own letter with their own key, and every verdict comes from the contract.
 - **Room-task scores are reported by the browser.** The contract caps them at 3, so a false claim gets at most the published 50% odds, and a Hollow gets nothing whatever they claim.
 - **Only the Ward acts on chain.** The Vote Seal, Lantern and Silver are drawn privately on chain, but the game applies their effects.
+- **Friends games still wait at night** while the chain weighs it: the host's tab can't know a friend's vigil in advance, so only solo nights are instant.
+- **Instant nights need to know which bots hold a Ward.** The server runs the bots' wallets, reads that at dawn and tells the castle. The contract still decides the night, and the castle's result is checked against it.
 - Voice is browser-to-browser audio with a public STUN server only; two players behind strict networks may not hear each other.
 
 More: `design/contract-design.md`, `design/zama-integration.md`, `design/decision-log.md`, `GAME_DESIGN.md`.

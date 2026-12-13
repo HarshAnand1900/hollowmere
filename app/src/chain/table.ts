@@ -109,6 +109,12 @@ export async function sealedNight(s: Sealed, mine: NightMove | null, bots: Recor
   return { ...r, victim: r.victim === null ? null : s.toEngine(r.victim) }
 }
 
+/** Dawn: the bots search the castle (each from its own wallet), and the runner says which bots now hold a Ward. */
+export async function sealedDawn(s: Sealed): Promise<Set<number>> {
+  const r = await post<{ wards: number[] }>('dawn', { id: s.id })
+  return new Set(r.wards.map(c => s.toEngine(c)))
+}
+
 /** Your room task, scored 0..3, rolls for a relic on chain. Only you can read what it found. */
 export const sealedSearch = (s: Sealed, score: number) => s.seat.search(score)
 export const sealedRelic = (s: Sealed) => s.seat.myRelic()

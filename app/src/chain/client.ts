@@ -11,8 +11,8 @@ export type ChainInfo = {
 }
 export type DayMove = { botch?: boolean; candles?: number; slate?: number | null; join?: boolean }
 export type NightMove = { blade?: number | null; vigil?: number | null; letter?: number | null }
-export type DayResult = { banished: number | null; wasHollow: boolean; botches: number; over: Winner }
-export type NightResult = { victim: number | null; held: boolean; over: Winner }
+export type DayResult = { banished: number | null; wasHollow: boolean; botches: number; over: Winner; tx?: string } // tx: the proof's transaction
+export type NightResult = { victim: number | null; held: boolean; over: Winner; tx?: string }
 export type Winner = 'none' | 'keepers' | 'hollow'
 /** How far a sealed phase has got: the guests' moves on chain, the contract's encrypted count, the KMS's decryption. */
 export type Stage = 'bots' | 'count' | 'kms'
@@ -152,11 +152,19 @@ export class Seat {
 
   async sendDay(m: DayMove = {}) {
     const e = await this.encrypt(dayOps(m))
-    await (await this.c.submitDay(this.id, e.handles[0], e.handles[1], e.handles[2], e.handles[3], e.inputProof)).wait()
+    await this.padded('submitDay', [this.id, e.handles[0], e.handles[1], e.handles[2], e.handles[3], e.inputProof])
   }
   async sendNight(m: NightMove = {}) {
     const e = await this.encrypt(nightOps(m))
-    await (await this.c.submitNight(this.id, e.handles[0], e.handles[1], e.handles[2], e.inputProof)).wait()
+    await this.padded('submitNight', [this.id, e.handles[0], e.handles[1], e.handles[2], e.inputProof])
+  }
+  /** Your own move, with gas to spare: the bots' moves land in the same blocks and make it cost more than the estimate.
+   *  If it still fails (and isn't already on chain), it goes once more with the same encrypted input. */
+  private async padded(fn: 'submitDay' | 'submitNight', args: unknown[]) {
+    const f = this.c.getFunction(fn)
+    for (let i = 0; ; i++) try {
+      return await (await f(...args, { gasLimit: (await f.estimateGas(...args)) * 3n / 2n })).wait()
+    } catch (e) { if (i || ((await this.state()).sent >> (await this.seatOf())) & 1) throw e }
   }
   /** Let `op` send this seat's moves (the bot runner). Only this seat's own wallet can grant it. */
   async setOperator(op: string) { await (await this.c.setOperator(this.id, op)).wait() }
@@ -193,13 +201,13 @@ export class Seat {
     await (await this.c.closeDay(this.id, nonce === undefined ? {} : { nonce, gasLimit: 14_000_000n })).wait(); note?.('count')
     const rc = await this.resolve('resolveDay', note), ev = this.parse(rc, 'SlateResolved')
     const b = Number(ev.banished)
-    return { banished: b === NONE ? null : b, wasHollow: ev.wasHollow, botches: Number(ev.botches), over: (await this.state()).winner }
+    return { banished: b === NONE ? null : b, wasHollow: ev.wasHollow, botches: Number(ev.botches), over: (await this.state()).winner, tx: rc.hash }
   }
   async closeNight(note?: (stage: Stage) => void, nonce?: number): Promise<NightResult> {
     await (await this.c.closeNight(this.id, nonce === undefined ? {} : { nonce, gasLimit: 12_000_000n })).wait(); note?.('count')
     const rc = await this.resolve('resolveNight', note), ev = this.parse(rc, 'NightResolved')
     const v = Number(ev.victim)
-    return { victim: v === NONE ? null : v, held: ev.vigilHeld, over: (await this.state()).winner }
+    return { victim: v === NONE ? null : v, held: ev.vigilHeld, over: (await this.state()).winner, tx: rc.hash }
   }
   private async resolve(fn: 'resolveDay' | 'resolveNight', note?: (stage: Stage) => void) {
     const handles: string[] = [...await this.c.pendingHandles(this.id)]

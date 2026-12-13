@@ -461,3 +461,9 @@ test('relics drawn on chain land in the castle: Ward, Vote Seal, Lantern, Silver
   g.relic(4); assert.equal(g.you.coins, coins + 15)
   assert.equal(g.findings.length, 4)
 })
+
+test('a bot line naming a guest who is not at this table is dropped', async () => {
+  const { fits } = await import('../src/voice.ts')
+  assert.equal(fits('I saw Clara near Theo', ['Theo', 'Mira']), false)
+  assert.equal(fits('Theo again, really?', ['Theo']), true)
+})

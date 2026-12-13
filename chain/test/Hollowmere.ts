@@ -1,6 +1,16 @@
 import { expect } from "chai";
 import { ethers, fhevm, network } from "hardhat";
-import { NONE, Table } from "./harness";
+import { NONE, Table, type DayMove, type NightMove } from "./harness";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import type { nightVerdict as NV } from "../../app/src/chain/verdict";
+// the app's own verdict code (an ES module), compiled here so the test checks the exact file the game runs
+const nightVerdict: typeof NV = (() => {
+  const js = ts.transpileModule(readFileSync(`${__dirname}/../../app/src/chain/verdict.ts`, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const m = { exports: {} as { nightVerdict: typeof NV } };
+  new Function("module", "exports", js)(m, m.exports);
+  return m.exports.nightVerdict;
+})();
 
 const HCU_TX_LIMIT = 20_000_000; // Zama's per-transaction HCU budget on the coprocessor networks
 const HCU_DEPTH_LIMIT = 5_000_000; // and its limit on the longest chain of dependent FHE ops in one transaction
@@ -137,6 +147,40 @@ describe("Hollowmere (FHE)", function () {
       const { hollow, keepers } = await rolesOf(t);
       await toNight(t, 2, hollow);
       expect((await t.night({ [keepers[0]]: { blade: keepers[1] }, [keepers[2]]: { blade: keepers[1] } })).victim).to.equal(NONE);
+    });
+  });
+
+  describe("instant night: the castle's clear verdict matches the contract's", () => {
+    it("random nights, played on chain, give exactly the verdict nightVerdict() predicts", async () => {
+      let r = 0x5eed;
+      const rnd = (k: number) => { r = (r * 48271) % 2147483647; return Math.floor((r / 2147483647) * k); };
+      const seen = { death: 0, held: 0, quiet: 0 };
+      for (let game = 0; game < 2; game++) {
+        const t = await Table.open(9, 2, 2);
+        const { hollow } = await rolesOf(t);
+        const isH = t.seats.map((_, i) => hollow.includes(i));
+        for (let night = 0; night < 3; night++) {
+          const alive = await t.alive();
+          const live = alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
+          if (!live.some((i) => isH[i]) || (await t.c.state(t.id)).phase !== 1n) break;
+          const day: Record<number, DayMove> = {};
+          for (const h of hollow) if (alive[h]) day[h] = { candles: rnd(3) }; // sometimes short of the 2 candles
+          await t.day(day);
+          const moves: Record<number, NightMove> = {}, blade: (number | null)[] = [], vigil: (number | null)[] = [];
+          for (let i = 0; i < 9; i++) {
+            const pick = isH[i] && rnd(3) ? live.find((k) => !isH[k])! : live[rnd(live.length)], b = rnd(4) ? pick : null, v = rnd(3) ? null : live[rnd(live.length)]; // Hollow mostly agree on one Keeper
+            blade.push(alive[i] ? b : null); vigil.push(alive[i] ? v : null);
+            if (alive[i]) moves[i] = { ...(b === null ? {} : { blade: b }), ...(v === null ? {} : { vigil: v }) };
+          }
+          const altar = hollow.filter((h) => alive[h]).reduce((a, h) => a + Math.min(day[h]?.candles ?? 0, 3), 0);
+          const want = nightVerdict({ alive, hollow: isH, blade, vigil, altar, need: 2, ward: alive.map(() => false) });
+          const got = await t.night(moves);
+          expect({ victim: got.victim === NONE ? null : got.victim, held: got.held }).to.deep.equal({ victim: want.victim, held: want.held });
+          seen[want.victim !== null ? "death" : want.held ? "held" : "quiet"]++;
+        }
+      }
+      expect(seen.death, JSON.stringify(seen)).to.be.greaterThan(0);
+      expect(seen.quiet, JSON.stringify(seen)).to.be.greaterThan(0);
     });
   });
 

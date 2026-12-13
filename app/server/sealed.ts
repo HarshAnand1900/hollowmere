@@ -69,6 +69,22 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
     const t = tables.get(`${ci.hollowmere}:${b.id}`)
     if (!t) return send(404)
     const run = <T>(f: () => Promise<T>) => (t.busy = t.busy.then(f, f)) as Promise<T> // one chain step at a time per table
+    if (op === 'dawn') { // the bots' room searches for the day, early, so the castle knows each bot's Ward by nightfall
+      const job = t.job?.op === 'dawn' && !t.job.out ? t.job : (t.job = { op, stages: [], p: run(async () => {
+        const host = t.bots.values().next().value!, st = await host.state()
+        const live = [...t.bots.keys()].filter(i => (st.alive >> i) & 1)
+        // each bot searches from its own wallet (a Hollow's finds nothing, under FHE); then reads its own relic with its own key
+        await Promise.all(live.map(i => t.bots.get(i)!.search(Math.floor(Math.random() * 4), false).catch(() => {})))
+        const kinds = await Promise.all(live.map(i => t.bots.get(i)!.myRelic().catch(() => 0)))
+        return { wards: live.filter((_, k) => kinds[k] === 1) } // shortcut: tells the host tab which bots hold a Ward, like the bots' roles (see README, honest limits)
+      }) })
+      job.p.then(v => { job.out = { ok: true, v } }, e => { job.out = { ok: false, e } })
+      await Promise.race([job.p.catch(() => {}), new Promise(r => setTimeout(r, 5_000))])
+      if (!job.out) return send(202, { pending: true, stages: [] })
+      t.job = undefined
+      if (!job.out.ok) throw job.out.e
+      return send(200, job.out.v as object)
+    }
     if (op === 'day' || op === 'night') { // the bots send their encrypted moves, each from its own wallet; then anyone closes
       const moves = (b.moves ?? {}) as Record<string, DayMove & NightMove>
       // A phase takes minutes on Sepolia, longer than proxies hold a request open: it runs as a job, and the client
@@ -79,16 +95,13 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
         const st = await t.bots.values().next().value!.state()
         const closer = t.bots.values().next().value! // the host bot: it also sends every bot's move, with one proof
         const due = [...t.bots.keys()].filter(i => (st.alive >> i) & 1 && !((st.sent >> i) & 1))
-        // bots search too, each from its own wallet (no proof needed); a Hollow's finds nothing, under FHE; their Wards guard them on chain
-        const searches = op === 'day' ? due.map(i => t.bots.get(i)!.search(Math.floor(Math.random() * 4), false)) : []
-        const hostSearch = searches[due.findIndex(i => t.bots.get(i) === closer)]
-        const batch = due.length ? await (op === 'day' ? closer.sendDayFor(due.map(i => [i, moves[i] ?? {}]), hostSearch) : closer.sendNightFor(due.map(i => [i, moves[i] ?? {}]))) : null
+        const batch = due.length ? await (op === 'day' ? closer.sendDayFor(due.map(i => [i, moves[i] ?? {}])) : closer.sendNightFor(due.map(i => [i, moves[i] ?? {}]))) : null
         // if everyone else (you) is already on chain, close right behind the bots' moves: same sender, so same block, in order
         const s1 = await closer.state(), dueMask = due.reduce((m, i) => m | (1 << i), 0)
         const fast = batch && ((s1.sent | dueMask) & s1.alive) === s1.alive
           ? (op === 'day' ? closer.closeDay(note, batch.next) : closer.closeNight(note, batch.next)) : null
         fast?.catch(() => {}) // handled below; never an unhandled rejection in the server
-        await Promise.all([...searches, batch?.mined])
+        await batch?.mined
         note('bots')
         if (fast) {
           try { return await fast } catch (e) {

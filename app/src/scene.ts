@@ -121,6 +121,8 @@ export class Scene {
   usable: (r: Area) => boolean = () => false
   near: RoomDef | null = null
   lastLink = -1
+  top = 0 // px the HUD covers at the top of the screen
+  auto: { x: number; y: number }[] | null = null // click-to-travel: the tiles still to walk
   sawAtNight = new Set<number>()
   caughtBy = new Set<number>()
   creepers = new Set<number>() // guests out of bed tonight; only they can see you
@@ -530,21 +532,40 @@ export class Scene {
     if (this.keys.has('s') || this.keys.has('arrowdown')) y++
     if (this.keys.has('a') || this.keys.has('arrowleft')) x--
     if (this.keys.has('d') || this.keys.has('arrowright')) x++
-    if (x || y) { const m = Math.hypot(x, y); return { x: x / m, y: y / m } }
+    if (x || y) { this.auto = null; const m = Math.hypot(x, y); return { x: x / m, y: y / m } }
     const s = this.stick
     if (s) {
+      this.auto = null
       const dx = s.x - s.ox, dy = s.y - s.oy, m = Math.hypot(dx, dy)
       if (m < 6) return { x: 0, y: 0 }
       const k = Math.min(1, m / 50)
       return { x: dx / m * k, y: dy / m * k }
     }
     if (this.mouse) {
+      this.auto = null
       const p = this.toScreen(this.me.x, this.me.y), dx = this.mouse.x - p.x, dy = this.mouse.y - p.y, m = Math.hypot(dx, dy)
       if (m < 12) return { x: 0, y: 0 }
       const k = Math.min(1, m / 120)
       return { x: dx / m * k, y: dy / m * k }
     }
-    return { x: 0, y: 0 }
+    return this.autoDir()
+  }
+  /** Walks you to a spot on the map, stairs and secret doors included, until you touch a key or the stick. */
+  goTo(x: number, y: number) { const p = findPath(this.me.x, this.me.y, x, y, this.access); this.auto = p.length ? p : null; return !!this.auto }
+  private autoDir() {
+    const a = this.auto, me = this.me
+    if (!a) return { x: 0, y: 0 }
+    const near = a.slice(0, 8).findIndex(p => Math.hypot(p.x - me.x, p.y - me.y) < T * 0.5)
+    if (near >= 0) a.splice(0, near + 1)
+    const p = a[0], dx = p ? p.x - me.x : 0, dy = p ? p.y - me.y : 0, m = Math.hypot(dx, dy)
+    if (!p || m > T * 3) { this.auto = null; return { x: 0, y: 0 } } // arrived, or a door that didn't open: stop
+    return { x: dx / m, y: dy / m }
+  }
+  /** Turns a click on the full map into a world point on that floor. */
+  mapPoint(cv: HTMLCanvasElement, fl: number, cx: number, cy: number) {
+    const w = cv.clientWidth, h = cv.clientHeight, ts = Math.floor(Math.min((w - 24) / FW, (h - 24) / ROWS))
+    const ox = Math.round((w - FW * ts) / 2), oy = Math.round((h - ROWS * ts) / 2), tx = Math.floor((cx - ox) / ts), ty = Math.floor((cy - oy) / ts)
+    return tx < 0 || ty < 0 || tx >= FW || ty >= ROWS ? null : { x: (fl * FW + tx) * T + T / 2, y: ty * T + T / 2 }
   }
   use() {
     if (this.paused) return
@@ -606,7 +627,9 @@ export class Scene {
       const l = linkUnder(me.x, me.y), li = l ? idx(l.x, l.y) : -1
       if (l && li !== this.lastLink && !l.dead) {
         this.lastLink = li
-        if (l.kind === 'lift') this.onLift(l)
+        const exit = l.kind === 'lift' && this.auto ? partners(l).find(p => this.auto!.some(w => Math.hypot(w.x - (p.ex + 0.5) * T, w.y - (p.ey + 0.5) * T) < 2)) : undefined
+        if (exit) this.ride(exit) // travelling by map: the lift takes you straight to your floor
+        else if (l.kind === 'lift') this.onLift(l)
         else {
           const to = partners(l)[0]
           if (linkOk(l, to, this.access)) {
@@ -1856,7 +1879,7 @@ export class Scene {
     const { z } = this.cam, dpr = this.dpr, fl = this.floor
     const vw = this.w / z, vh = this.h / z, x0 = fl * FW * T, x1 = x0 + FW * T
     const tx = vw >= FW * T ? (x0 + x1) / 2 : Math.max(x0 + vw / 2, Math.min(x1 - vw / 2, this.me.x))
-    const ty = vh >= H ? H / 2 : Math.max(vh / 2, Math.min(H - vh / 2, this.me.y))
+    const ty = vh >= H ? H / 2 : Math.max(vh / 2, Math.min(H - vh / 2, this.me.y - this.top / (2 * z))) // centred in the room the HUD leaves
     this.cam.x += (tx - this.cam.x) * 0.12; this.cam.y += (ty - this.cam.y) * 0.12
     const sx = (this.rand() - 0.5) * this.shakeT, sy = (this.rand() - 0.5) * this.shakeT
 
