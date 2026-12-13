@@ -1,8 +1,53 @@
 # Hollowmere
 
-A walkable pixel-art castle and a social-deduction game: Keepers against the Hollow. You can play it in practice mode, which runs entirely in the browser, or as a **sealed game**, where roles, slates and the blade live encrypted on a Zama FHEVM contract.
+**A walkable pixel-art castle where some guests are secretly Hollow, and the secrets live encrypted on Zama's FHEVM.**
 
-## Run it
+Every guest gets a sealed letter: Keeper or Hollow. By day you walk the castle, do room tasks, read the ledgers and watch who lingers by the red candles. At the Round Table you accuse, defend and chalk a slate. At night the Hollow carry candles to the altar and choose a blade. The contract deals the roles, counts the votes and weighs the blade **under encryption**, then publishes only the verdict, with a KMS proof checked on chain.
+
+- **Play:** https://16-179-118-232.sslip.io (no wallet needed; the house pays the gas)
+- **Contract (Sepolia):** [`0xA08FaC99927dCB21c34b27905d24A02d48B15128`](https://eth-sepolia.blockscout.com/address/0xA08FaC99927dCB21c34b27905d24A02d48B15128?tab=contract), source verified (exact match on [Sourcify](https://repo.sourcify.dev/11155111/0xA08FaC99927dCB21c34b27905d24A02d48B15128), shown on Blockscout)
+- **Code:** `chain/contracts/Hollowmere.sol` (the contract), `app/` (the game)
+
+## Would it break if it were public?
+
+Yes, at every step. That is why it's on FHE.
+
+| If this were public… | …the game is over |
+|---|---|
+| The deal | Everyone knows who the Hollow are |
+| A Hollow's partners | Keepers read the whole team from one handle |
+| Slates (votes) | Bandwagons and revenge votes replace deduction |
+| The blade and the vigils | The Hollow walk around every guard |
+| Relics found in room tasks | A Hollow can't fake a task; a Keeper's Ward becomes a target |
+| The red letter (the Turning) | Everyone sees which Keeper was asked to switch sides |
+
+## For judges: 3 minutes
+
+1. **Open the link** → ENTER THE CASTLE → *Alone, with the house* → *Quick play* → pick a guest → TAKE YOUR SEAT. A wallet is made in your tab and the table is sealed on Sepolia. That takes about a minute; the Steward gives you a tour meanwhile, or skip it.
+2. **Read your letter.** Your tab decrypted it with your own key (EIP-712 user decryption). The seal chip in the top bar shows the game number.
+3. **Play a day.** Do a room task (it rolls a relic on chain, under encryption), go to the Round Table and chalk your slate. The verdict shows at once; the chip turns **PROVEN ✓** when the contract's KMS-proven count agrees.
+4. **At the end**, the Chronicle reads every role back from the contract (public decryption) and checks each one against what the castle showed.
+5. **Check it on Sepolia:** every game is `createGame`, then `submitDay` / `closeDay` / `resolveDay` and the night equivalents, on the contract above.
+
+With a friend: *Host a table* gives a four-letter code. Each person's own wallet is seated on chain and decrypts only their own letter. Push-to-talk voice at the Round Table.
+
+## FHE map
+
+| Secret | Type | Who can decrypt | When it opens |
+|---|---|---|---|
+| Your role (`hollow`) | `ebool`, dealt with `FHE.randEuint16` | That seat only | Publicly, at game end |
+| Hollow partners (`mates`) | `euint16` bitmask; a Keeper's is 0, so the handle says nothing | That seat only | Never |
+| Slates (`tally`) | `euint8` per seat, added homomorphically | Nobody | Only the banished seat is published |
+| Blade and vigil (`chalk`, `guarded`) | `euint8` / `ebool` | Nobody | Only "who died" or "the door held" |
+| Candles on the altar (`altar`) | `euint8` | Nobody | Only whether the blade can fall |
+| Relic found (`relic`, `found`) | `euint8`, rolled with `FHE.randEuint8` against public odds | The finder only | Never |
+| Red letter (`lettered`, `join`) | `ebool` | The lettered seat | Never; only its effect |
+
+Outcomes are computed with `select`, `and`, `or`, `eq`, `add`, `gt`, `min` and `max`, never with an `if` on a secret. **Every seat sends one move per phase, Keepers included** (dummies where needed), so who sent what leaks nothing. Results are marked publicly decryptable, and the contract checks the KMS proof with `FHE.checkSignatures` before acting on them.
+
+**Relics: public odds, private results.** A room task scored 0–3 rolls `FHE.randEuint8()` against the published table `relicOdds` (0%, 12.5%, 31%, 50%). Only the finder can decrypt what turned up. A Hollow's roll is zeroed under encryption, so faking tasks can't be spotted from the chain. A **Ward** stays encrypted on chain and turns one blade; the table only ever sees "the door held".
+
+## Run it locally
 
 Practice mode (no chain):
 
@@ -10,62 +55,34 @@ Practice mode (no chain):
 cd app && npm install && npm run dev
 ```
 
-Sealed mode: start the local FHE chain in one terminal. It runs a Hardhat node with Zama's mock FHEVM and deploys Hollowmere.
+Sealed mode on a local FHE chain (a Hardhat node with Zama's mock FHEVM; it deploys Hollowmere):
 
 ```bash
 cd chain && npm install && npm run chain
 ```
 
-Then start the game in a second terminal:
-
 ```bash
 cd app && npm run dev
 ```
 
-In the lobby, pick **SEALED · ZAMA FHE**.
+On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's gas. Keys never reach the browser.
 
 ## Tests
 
-```bash
-cd chain && npx hardhat test
-```
+| Suite | Count | Command |
+|---|---|---|
+| Contract on the mock FHEVM, including HCU budgets | 28 | `cd chain && npx hardhat test` |
+| Game engine and castle world | 26 | `cd app && npm test` |
+| End to end against a running chain | 4 | `cd app && npm run test:chain` (needs `npm run chain` and `npm run dev`) |
 
-That runs the contract's 23 unit tests on the mock FHEVM, including HCU budgets.
+## Honest limits
 
-```bash
-cd app && npm test
-```
+- **Solo games simulate the bots in your tab.** Their walking and table talk depend on their roles, so your browser holds them, like peeking at the AI's cards in a single-player game. The chain still guarantees what matters: nobody chose the deal, every vote and blade is counted under encryption, the bots' wallets can't read your role, and the final reveal is KMS-proven.
+- **With friends, the host's tab runs the castle**, so it learns each friend's role. Each friend still decrypts their own letter with their own key, and every verdict comes from the contract.
+- **Room-task scores are reported by the browser.** The contract caps them at 3, so a false claim gets at most the published 50% odds, and a Hollow gets nothing whatever they claim.
+- **Only the Ward acts on chain.** The Vote Seal, Lantern and Silver are drawn privately on chain, but the game applies their effects.
+- Voice is browser-to-browser audio with a public STUN server only; two players behind strict networks may not hear each other.
 
-That runs the engine and world unit tests.
+More: `design/contract-design.md`, `design/zama-integration.md`, `design/decision-log.md`, `GAME_DESIGN.md`.
 
-```bash
-cd app && npm run test:chain
-```
-
-That runs the integration tests. They need `npm run chain` and `npm run dev` running; otherwise they skip.
-
-## What FHE does here
-
-See `design/contract-design.md` and decisions D47–D48 in `design/decision-log.md`:
-- an encrypted deal;
-- per-seat ACL, so bots can't peek either;
-- slates and the blade counted homomorphically;
-- only verdicts decrypted, with KMS proofs checked on chain;
-- every role public at the end;
-- **relics with public odds and private results:** a room task's score (0–3) rolls `FHE.randEuint8()` against a
-  published table (`relicOdds`: 0%, 12.5%, 31%, 50%). Only the finder can decrypt what turned up. A Hollow's roll is
-  zeroed under encryption, so faking tasks can't be spotted. A **Ward** is held encrypted on chain and turns one blade
-  at night; the table only sees "the door held", never whether it was a vigil or a Ward.
-
-### Honest limits
-- **Solo sealed games simulate the bots in your tab.** Their walking, candle runs and table talk depend on their roles,
-  so your browser holds those roles to run them. Someone reading the page's memory can see them: it's like peeking at the
-  AI's cards in a single-player card game. The chain still guarantees what matters: the deal is random and nobody
-  chose it, every vote and blade is counted under encryption, the bots' wallets can't read your role, and the final
-  reveal is KMS-proven. Fixing this fully means running the castle on a server, or sealed multiplayer where every human
-  holds their own key.
-- **Multiplayer (unsealed) trusts the host's tab,** which referees the game and sends the full state to guests.
-- **Room-task scores are reported by the browser.** The contract caps them at 3, so a false claim gets at most the
-  published 50% odds, and a Hollow gets nothing whatever they claim.
-
-Optional AI voices: put your own `GEMINI_API_KEY` in `app/.env.local`. The key stays on the dev server.
+Optional AI voices for the bots: put your own `GEMINI_API_KEY` in `app/.env.local`. The key stays on the server.
