@@ -1,0 +1,120 @@
+/** Your side of a sealed table, in the browser. Your wallet and FHE keys live only in this tab: your role, slate and
+ *  night move leave it encrypted. The bot runner (server) plays the bot seats with their own wallets. */
+import { ethers } from 'ethers'
+import { Seat, type ChainInfo, type DayMove, type NightMove, type DayResult, type NightResult, type Stage } from './client.ts'
+
+/** A sealed phase's progress, for the sealing card: 'mine' (your move landed) plus the runner's stages. */
+export type Progress = (done: (Stage | 'mine')[]) => void
+
+export type Sealed = {
+  seat: Seat; id: string; n: number; contract: string
+  /** engine id -> chain seat and back (where each person sits on chain is dealt) */
+  toChain(e: number): number; toEngine(c: number): number
+  chainOf: number[] // engine id -> chain seat, sent to friends so every tab maps seats the same way
+  dealt: (boolean | undefined)[] // by engine id: yours decrypted here, each bot's by its own wallet on the server; friends' arrive from their tabs
+  mates: number[] // your partners if Hollow (engine ids), decrypted with your key
+  log: string[] // what happened on chain, for the seal panel
+}
+
+/** Your wallet for a sealed table: your own (MetaMask, Rabby, OKX…) or one made in this tab, kept for the visit. */
+let made: ethers.Wallet | null = null
+export async function tabWallet(own?: ethers.Signer | null): Promise<ethers.Wallet> {
+  if (own) return own as unknown as ethers.Wallet
+  const info = await chainInfo()
+  if (!info?.rpc) throw new Error('No local FHE chain is running (npm run chain).')
+  return made ??= ethers.Wallet.createRandom().connect(new ethers.JsonRpcProvider(info.rpc)) as unknown as ethers.Wallet
+}
+
+function mapping(n: number, humans: number[], humanSeats: number[]) {
+  const chainOf: number[] = Array(n), free = [...Array(n).keys()].filter(c => !humanSeats.includes(c))
+  humans.forEach((e, i) => { chainOf[e] = humanSeats[i] })
+  for (let e = 0; e < n; e++) if (chainOf[e] === undefined) chainOf[e] = free.shift()!
+  return chainOf
+}
+async function mySeat(info: ChainInfo, wallet: ethers.Wallet, id: string, chainOf: number[], me: number) {
+  const seat = await Seat.open(info, wallet)
+  seat.id = BigInt(id)
+  const toChain = (e: number) => chainOf[e], toEngine = (c: number) => chainOf.indexOf(c)
+  const mine = await seat.myRole()
+  const mates = mine ? (await seat.myMates()).map(toEngine).filter(e => e !== me) : []
+  return { seat, toChain, toEngine, mine, mates }
+}
+
+async function post<T>(op: string, body: object, progress?: (stages: Stage[]) => void): Promise<T> {
+  const once = () => fetch(`/api/sealed/${op}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  // a dropped connection (a keep-alive socket the server just closed) is retried, except 'new', which isn't safe to repeat
+  const go = async (): Promise<Response> => { for (let i = 0; ; i++) try { return await once() } catch (e) { if (op === 'new' || i >= 4) throw e; await new Promise(r => setTimeout(r, 2000)) } }
+  let r = await go()
+  while (r.status === 202) { progress?.(((await r.json()) as { stages?: Stage[] }).stages ?? []); r = await go() } // the phase is still running on chain: ask again
+  const j = await r.json()
+  if (!r.ok) throw new Error(j.error ?? `sealed ${op}: ${r.status}`)
+  return j as T
+}
+
+export async function chainInfo(): Promise<ChainInfo | null> {
+  try { const r = await fetch('/chain.json', { cache: 'no-store' }); return r.ok ? await r.json() : null } catch { return null }
+}
+
+/** Seat a sealed game: your wallet (and your friends' addresses), the deal on chain, your role decrypted with your own key.
+ *  `own`: the player's own wallet. `friends`: engine id -> address of each friend in the room (they decrypt their own letters). */
+export async function openSealed(n: number, hollow: number, need: number, note: (s: string) => void, own?: ethers.Signer, friends: Map<number, string> = new Map()): Promise<Sealed> {
+  const info = await chainInfo()
+  if (!info?.rpc) throw new Error('No local FHE chain is running (npm run chain).')
+  const wallet = await tabWallet(own)
+  note(own ? 'Playing from your own wallet: you confirm each sealed move in it.' : 'Your wallet is made in this tab. Its key never leaves it.')
+  const humans = [0, ...friends.keys()]
+  const t = await post<{ id: string; seats: string[]; humanSeats: number[]; botRoles: Record<number, boolean>; contract: string }>('new', { humans: [wallet.address, ...friends.values()], n, hollow, need })
+  note(`Game #${t.id} created. ${n} wallets seated${friends.size ? `, ${friends.size + 1} of them people` : ''}; the contract dealt the roles with encrypted randomness.`)
+  const chainOf = mapping(n, humans, t.humanSeats), me = await mySeat(info, wallet, t.id, chainOf, 0)
+  note(`You decrypted your own role with your key (user decryption, EIP-712 signed). No other seat can.`)
+  const dealt = [...Array(n)].map((_, e) => e === 0 ? me.mine : friends.has(e) ? undefined : !!t.botRoles[chainOf[e]])
+  return { seat: me.seat, id: t.id, n, contract: t.contract, toChain: me.toChain, toEngine: me.toEngine, chainOf, dealt, mates: me.mates, log: [] }
+}
+
+/** A friend's tab: the host sealed the table with this tab's address; open your own seat and decrypt your own letter. */
+export async function joinSealed(id: string, contract: string, chainOf: number[], me: number, own?: ethers.Signer | null): Promise<Sealed> {
+  const info = await chainInfo()
+  if (!info?.rpc) throw new Error('No chain')
+  const s = await mySeat(info, await tabWallet(own), id, chainOf, me)
+  return { seat: s.seat, id, n: chainOf.length, contract, toChain: s.toChain, toEngine: s.toEngine, chainOf, dealt: chainOf.map((_, e) => e === me ? s.mine : undefined), mates: s.mates, log: [] }
+}
+/** A friend's own slate and night move go on chain from their own tab; the host's runner closes the phase when all are in. */
+export const myDay = (s: Sealed, m: DayMove) => s.seat.sendDay({ ...m, slate: slot(s, m.slate) })
+export const myNight = (s: Sealed, m: NightMove) => s.seat.sendNight({ blade: slot(s, m.blade), vigil: slot(s, m.vigil), letter: slot(s, m.letter) })
+
+function tracker(progress?: Progress) {
+  let mine = false, server: Stage[] = []
+  const tell = () => progress?.([...(mine ? ['mine' as const] : []), ...server])
+  return { mine: () => { mine = true; tell() }, server: (st: Stage[]) => { server = st; tell() } }
+}
+
+const slot = (s: Sealed, e: number | null | undefined) => e === null || e === undefined ? null : s.toChain(e)
+
+/** One day on chain: your encrypted move from here, the bots' from the runner, then the KMS-proven verdict. */
+export async function sealedDay(s: Sealed, mine: DayMove | null, bots: Record<number, DayMove>, progress?: Progress): Promise<DayResult> {
+  const moves = Object.fromEntries(Object.entries(bots).map(([e, m]) => [s.toChain(+e), { ...m, slate: slot(s, m.slate) }]))
+  const track = tracker(progress)
+  const [r] = await Promise.all([
+    post<DayResult>('day', { id: s.id, moves }, track.server),
+    mine ? s.seat.sendDay({ ...mine, slate: slot(s, mine.slate) }).then(track.mine) : track.mine(),
+  ])
+  return { ...r, banished: r.banished === null ? null : s.toEngine(r.banished) }
+}
+
+export async function sealedNight(s: Sealed, mine: NightMove | null, bots: Record<number, NightMove>, progress?: Progress): Promise<NightResult> {
+  const fix = (m: NightMove) => ({ blade: slot(s, m.blade), vigil: slot(s, m.vigil), letter: slot(s, m.letter) })
+  const moves = Object.fromEntries(Object.entries(bots).map(([e, m]) => [s.toChain(+e), fix(m)]))
+  const track = tracker(progress)
+  const [r] = await Promise.all([post<NightResult>('night', { id: s.id, moves }, track.server), mine ? s.seat.sendNight(fix(mine)).then(track.mine) : track.mine()])
+  return { ...r, victim: r.victim === null ? null : s.toEngine(r.victim) }
+}
+
+/** Your room task, scored 0..3, rolls for a relic on chain. Only you can read what it found. */
+export const sealedSearch = (s: Sealed, score: number) => s.seat.search(score)
+export const sealedRelic = (s: Sealed) => s.seat.myRelic()
+
+/** After the game every role is publicly decryptable: the Chronicle reads the truth from the chain. */
+export async function sealedChronicle(s: Sealed) {
+  const { roles } = await post<{ roles: boolean[] }>('chronicle', { id: s.id })
+  return [...Array(s.n)].map((_, e) => roles[s.toChain(e)])
+}

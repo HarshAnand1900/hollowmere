@@ -1,0 +1,275 @@
+# Hollowmere decision log
+
+Each entry: what was decided, why, and which angle it was judged from (Keeper player, Hollow player, new player, balance, bounty/FHE story).
+
+## Round 1 — rooms and structure (2026-12-12)
+
+**Problem found in play:** 24 rooms, each a separate lottery (coins, an item, or "60%: here is a random Hollow's name"). Nothing links rooms together, so a room task never feels like a step toward an answer. Random reveals (Tunnels, Battlements) skip deduction entirely.
+
+**D1. Keep the physical castle (4 floors, 24 rooms).**
+- Why: walking, hiding, stairs, the night walk and the chambers already work and were approved. The problem is what rooms *do*, not where they are.
+- Rejected: redrawing the map into fewer rooms. It costs the most and fixes the wrong thing.
+
+**D2. Every room becomes a Bell room (the core rule).**
+- The day has 4 bells. Each room's ledger records who stood in it at each bell (you included).
+- A room task = coins for the Hoard **plus** that room's ledger for the bells rung so far.
+- Candles vanish at a bell: a Hollow took it or a Keeper snuffed it, in that room at that bell.
+- So: "Kitchen candle taken at bell 2" + Kitchen ledger "bell 2: Mira, Theo" = one of them is Hollow.
+- Angles:
+  - Keeper: a real chain of reasoning; every task matters.
+  - Hollow: take candles when alone or only with partners, smudge ledgers, lie about rooms.
+  - New player: one rule explains every room.
+  - FHE story: the ledger is the encrypted state, and a task is a permitted decryption.
+
+**D3. The Clock room holds the Bell Board:** which rooms lost a candle, at which bell, and how (taken or snuffed). It tells you which ledgers are worth a torch.
+
+**D4. Cut the luck reveals.** Tunnels and Battlements no longer name a random Hollow; they give coins and their ledger. The Library's "three names, one is Hollow" stays, because it's a constraint you combine with ledgers.
+
+**D5. Lies are catchable.** A Hollow's claim at the table ("I was in the Library") is checked against any ledger you've read. A proven lie becomes a CAUGHT LIE card at the table, the strongest move in the game.
+
+**D6. Keeper bots learn from bells too.** A Keeper who shared a room with someone when its candle vanished grows suspicious of them. This also threatens a careless Hollow player.
+
+## Round 2 — the rest of the agreed pieces (2026-12-12)
+
+**D7. Table = a ring of portraits.** Each guest shows their alibi (bell number + room) and whom they point at. Click a guest to hear them, and every move acts on that guest: ask, CATCH THE LIE, show a clue, accuse, defend (or stay quiet). Angle: the user disliked boxed lists; the alibi chips make the Bell Clock visible at the table.
+
+**D8. Bedroom search finds come from the guest's day**, so they can be checked against alibis: red wax (handled a candle), soot (cellars), wet hem (outdoors), a diary in someone else's hand (a forgery = probably framed), a cold bed (out at night, Hollow only). Rare: the wax splitter relic.
+
+**D9. Night has a closing beat:** a scream and a cracked portrait, a blade turned (steel on steel), or a quiet night with footsteps passing your door when you slept.
+
+**D10. Hollow card "Plant a fake clue":** ink a Keeper's name into one room's ledger for tomorrow. Bot Hollow do it too (35% a night each).
+
+**D11. Relics and milestones:**
+- Lantern: a Keeper's snuffed stub, lit at the Chapel. Shows every cloaked face near you for one night.
+- Audit seal: the Hoard reaches half.
+- Ward charm: the Hoard reaches three quarters. Blocks the next blade for the whole wing.
+- Wax splitter: found in a chamber. Cracks one altar candle.
+- Why: the Hoard needed mid-game rewards, or botching a task means nothing.
+
+**D12. Poison is an object.** Setting 2 candles on the altar in one day earns one vial. Place it at a guest's cup in the Dining Hall. It is no longer bought with coins.
+
+**D13. Ghosts only watch.** No cold-spot vote. Once a game, a murdered guest's cracked portrait turns its eyes toward someone (a Hollow 2 times in 3).
+
+**D14. Nameplates.** Guests get a plate edged in their colour; staff get a grey badge.
+
+**Bug found on the way:** the night "Forge a letter" card ran the paid shop forge, because two `case 'forge'` handlers existed. Fixed (night card is now its own action).
+
+## Round 3 — judged by playing (simulated players + browser)
+
+**Keeper angle (browser):** two of my three torches hit ledgers that were fully smeared. That felt like wasted turns. → **D15:** a smear hides one name and keeps the head-count ("one name smeared out, 2 guests in all").
+
+**Keeper angle:** a ledger showing Mira in the Dining Room at bell 1, while she claims the Wine Cellar, didn't count as a lie. → **D16:** a lie is proven either way: absent from the claimed room's ledger, or seen in another room's ledger at that bell.
+
+**Balance angle (400 games per size; careful player vs. careless player):**
+
+| Step | Keeper win at 7 / 9 / 12 / 15 guests | Your votes that hit a Hollow |
+|---|---|---|
+| First build, careful Keeper | 53 / 79 / 83 / 87% | 81% (too easy; careless Keeper 16 / 48 / 35 / 37%) |
+| After D17 | 53 / 74 / 77 / 87% | 80% (still too easy) |
+| After D18 | 45 / 67 / 73 / 84% | 72% (careless Keeper 18 / 42 / 33 / 37%) |
+| After D19 | 7 guests: 53% careful, 24% careless | |
+
+- **D17:** a candle is "gone by bell N", so the thief is anyone in the room at that bell or the one before (wider suspect list, not luck). Bot Hollow frame Keepers in the ink.
+- **D18:** a Hollow alone with the candle smears the ledger 60% of the time (15% in a crowd). Hollow lie about their alibi 50% of the time (was 80%). A caught lie: +1.6 suspicion, not +2.2.
+- **D19:** 7 guests need 5 candles (was 4), because the casual Keeper win rate was too low.
+
+**Hollow angle (400 games per size):**
+- Careful Hollow (takes candles only when no Keeper is in the room, frames Keepers at night, votes with the crowd): 77 / 53 / 42 / 50% wins at 7 / 9 / 12 / 15 guests.
+- Careless Hollow: 48 / 26 / 16 / 14%.
+- Skill roughly doubles the win rate on both sides. That is the goal: the game rewards thinking, not luck.
+
+**New-player angle:** each room's title card now says what the room gives ("Clock Room — THE BELL BOARD: where candles vanished, and when · Task: Hoard + bell ledger"). The top bar shows BELL n/4, and a toast at each bell points to the Bell Board.
+
+## Round 4 — second judging pass (browser games + 400-game sims)
+
+**Keeper angle:** the ledger proved Clara alone at the Well when its candle vanished, but her accusation ("Jonah, you were in the Well") couldn't be caught. Only alibis were checkable. → **D20:** sightings carry a bell too ("…in the Well around bell 1"). A ledger can now prove a false sighting.
+
+**Fairness angle:** with D20, a careful Keeper won 98% at 15 guests, because Hollow lied about *you*, and you always know where you were. → **D21:** a Hollow never invents a sighting about you, and makes one up only about a third of the time.
+
+**Deduction angle:** a caught lie was pure proof. → **D22:** an honest Keeper muddles the order of their bells 1 time in 5 (right rooms, wrong bells). A LIE stamp is now strong evidence, not proof. "I must have mixed up the bells" is sometimes true.
+
+**Table angle:** a caught lie moves each guest by temperament (open-minded +2.2, stubborn +1, contrary +0.4) instead of everyone by the same amount. The vote I caught Clara out on still went to Jonah, which is believable for a crowd.
+
+**Balance check (400 games per size, after D20–D22):**
+
+| Guests | Careless Keeper | Careful Keeper | Careless Hollow | Careful Hollow |
+|---|---|---|---|---|
+| 7 | 23% | 54% | 49% | 77% |
+| 9 | 44% | 76% | 24% | 49% |
+| 12 | 34% | 81% | 16% | 51% |
+| 15 | 31% | 89% | 21% | 56% |
+
+- **D23:** casual win rates at 10, 11, 13 and 14 guests sat at 35–41%. These sizes now need one more candle (10→6, 11→5, 13→6, 14→5), which brings them to 42–51%.
+- Tried and rejected: two candles at 12 and 15 guests. It barely moved the careful Keeper rate and broke casual balance at 13 guests.
+- 15 guests stays a skilled Keeper's best table on purpose: more guests means more ledgers and more witnesses.
+
+**Bugs found by playing:**
+- The table's ring was squeezed to 400px by an old `.ring` style. It now has its own class.
+- A planted name could land beside a room with no candle and do nothing. It now always sits beside a ritual candle.
+- Night 1 carried every extra candle forward (8 lit when 2 were needed). The carry now stops at what the ritual needs.
+- A Hollow's quiet night read "you lie awake, footsteps pass your door". It now reads "you slip back into your chamber".
+- Ghosts got bell toasts about ledgers they can't read. Muted.
+
+**Full-flow plays (browser):**
+- Keeper, 9 guests: read the Bell Board and ledgers, caught lies, banished both Hollow. Won on day 4.
+- Hollow, 9 guests: carried 2 candles, earned the vial and set it, planted a name, chalked a partner by mistake (the smoke-red reveal), killed twice. Won on day 3.
+- Keeper banished on day 2: became a ghost, drifted, watched the table. Moves were hidden; the only button was "Watch the slates turn".
+
+## Round 5 — multiplayer, first version (2026-12-12)
+
+**D24. Room codes, with the host's browser as the referee.**
+- One person hosts and gets a four-letter code (and a `?room=CODE` link). Friends type the code and take bot chairs; bots fill every empty seat, so 2 people can play a 9-guest game.
+- The host's browser runs the real game. Each guest keeps a copy: their move runs on the copy at once (the dice state travels with the game, so the result is the same) and goes to the host, who runs it for real and sends the whole game back.
+- Why not every browser equal (lockstep)? One stray dice roll would split the castle into two different games. With a referee, a mismatch heals itself on the next update.
+- Why not the contract yet? Walking around the castle is live and many times a second, so it can never go on chain. The relay stays either way. Later, the contract takes over the *secrets* (roles, slates, the night's blade) and the host stops being trusted.
+- **Honest limit:** today every copy of the game holds every role, so someone who opens developer tools can cheat. That is exactly the gap the FHE contract closes, and it's the bounty's "would it break if public?" answer.
+
+**D25. Every person is a full player.** Torches, items, notes, ledgers read and night cards are kept per person (`L[seat]`). The slates turn when the last living person has chalked; the night resolves when the last living person has chosen. Waiting players see who is still out. Text the whole table sees uses names; text only you see says "you".
+
+**D26. The host's clock is everyone's clock.** Bells, the table call and "begin the day" are the host's. A guest who rings the hall bell asks the host, and the same guest-count rule applies.
+
+**D27. Leaving.**
+- In the lobby, the chair goes back to a bot.
+- Mid-game, a bot plays the seat from then on, and anything only waiting for that person goes ahead.
+- If the host leaves, the game ends for everyone.
+
+**The relay** (`app/server/relay.ts`) has no dependencies and no game logic. It runs on the dev and preview server, or alone with `node server/relay.ts`. Only connected members may post; codes and bodies are size-checked.
+
+**Played (two browser tabs, 9 guests):**
+- Hosting and joining by code and by link both worked.
+- Both players read their own letter. Each kept their own torches, and the guest's snuffed candle and bell position showed on the host's screen.
+- The guest's room discovery was identical on both screens.
+- The host chalked first and waited ("YOU ✓ · BE …"). The guest's slate turned both screens to the reveal.
+- Both went to bed in their own chambers and the night resolved for both. The tie verdict and night notes matched.
+- A guest closed the tab mid-day: the host got "a bot plays their seat now" and the next slate went through alone.
+- Solo play still runs day → table → night → breakfast unchanged, and all tests pass (including a new two-person engine test across 30 seeds).
+
+**Not in this version:**
+- A human Hollow recruiting a human Keeper: the Keeper can't answer the letter, so it counts as a refusal.
+- Spoken table moves from other people appear only as their effect on the bots, not as lines on your screen.
+- No reconnect after a dropped connection.
+
+## Round 6 — bots that think (2026-12-12)
+
+**D28. One AI call per side per table plays every bot of that side.**
+- When the table sits, the game sends the Keeper bots in one call and the Hollow bots in another.
+- For each bot the AI returns a private thought, what they say, who they suspect and how they'll vote. The Hollow call also picks tonight's victim.
+- Two calls per day instead of one per line keeps the free tier (15 a minute, 500 a day on Lite) lasting about 50 games a day.
+- The Keeper call never includes who the Hollow are, so the AI can't cheat for them.
+
+**D29. The engine stays in charge.**
+- AI choices are checked before they count:
+  - Each bot must be alive and on the right side.
+  - A line must name its suspect.
+  - A drafted sighting keeps its person.
+  - A new "I saw X in <room>" is refused, because the ledgers couldn't check it.
+- Bots follow their AI vote 85% of the time (a little human noise remains). The Hollow AI's victim is used on both ritual and poisoned-cup nights.
+- Each bot's private thoughts go into its notes for later days, so it remembers why it acted.
+
+**D30. Fallbacks, in order.**
+1. The AI mind.
+2. A saved line: every AI line is stored in `app/server/lines.json` under its speaker and written line, up to 6 versions each, and replayed when the limit is hit.
+3. The written script.
+- Single reworded lines may use only 6 calls a minute, so the minds always get through.
+- A busy model (503) retries once, then switches to the backup model, which has its own allowance.
+
+**D31. Model: `gemini-3.5-flash-lite`, with `gemini-3.1-flash-lite` as backup.** Flash is better but allows only 20 free requests a day, and it took 50 s a line with thinking on.
+
+**Played (3 games):**
+- Keeper game: the Keepers won on day 4.
+  - The Hollow privately agreed on a scapegoat ("Lena backed Elias, so I should lean into that too") and got a Keeper banished on day 1.
+  - Keepers argued from their own notes and caught both Hollow from sightings.
+  - On day 3 a Hollow voted out his own partner, who was clearly doomed.
+- Keeper game 2: the two Hollow framed me on day 1 and the table banished me.
+- Hollow game: my bot partner was caught from a real sighting.
+- The day the limit ran out, the written and saved lines carried the table. Nothing broke.
+
+**Fixed from play:**
+- Per-line rewording was using up the per-minute limit before the minds could run.
+- The first speaker reacted to people who hadn't spoken yet.
+- The AI wrote names in front of lines ("Mira: …").
+- "You looks" became "you look", and the written replies said "You worries".
+- The poisoned-cup night ignored the AI's victim.
+- A hidden tab could crash the fog drawing.
+
+**Not done:** guests don't react to what you say at the table beyond the written replies (that would mean one more call per move). Free-tier text may be used by Google to train its models.
+
+## Round 7 — bots that play the whole day (2026-12-12)
+
+**D32. Morning plans.** At dawn each side gets one AI call. Keepers pick up to 3 rooms, or shadow one bot they suspect (they copy its route). The Hollow get the candle rooms, choose a route, and decide whether to botch their task. The day clock pauses (up to 11 s) while plans arrive. Bad room names or a late reply fall back to the old random routes. Plans can't change after the first bell, and the Keeper call can never move a Hollow.
+
+**D33. Night choices.** The table call also returns each Keeper's guard and the Hollow's victim (plus a recruit when allowed). On some nights (about 1 in 3) one Keeper bot's guard stands watch and can turn the blade. Every night was too strong: in playtest it blocked 4 of 6 kills. The AI's victim is used on poisoned-cup nights and on ritual nights with no human Hollow. A recruit who refuses still dies, whoever the AI picked.
+
+**D34. Free model chain.** Gemini 3.5 Flash Lite → 3.1 Flash Lite → 3 Flash preview → 4 Hydrogen → Gemma 4 26B → Gemma 4 31B. A model that hits its limit rests for 1, 2, 4… minutes, capped at an hour. A busy model rests 30 s. A garbled JSON reply gets one retry.
+
+**D35. Fresh table lines.** Bots no longer see the game's draft line, only its hunch (who they lean towards), so they write their own words. A sighting is still passed through and must be reported. The table is numbered, so each bot reacts only to the people before it. On day 1 bots are told there is no history yet. "You is" is corrected to "you are".
+
+**Played:** 3 full Keeper games (Keepers won twice, the Hollow won once with me and one Hollow bot left) and one Hollow game, cut short. Hollow bots planned candle runs, botched tasks and framed Keepers with false sightings. Keepers shadowed suspects and caught the Hollow from real sightings.
+
+**Not done:** a speaker still sometimes agrees with someone who speaks after them, and a few lines come out garbled.
+
+## Round 8 — the contract (design)
+
+**D36. Bots get their own keys.** Every bot seat has its own wallet, held by the bot runner. The contract gives each one exactly what a human in that seat would get, so the AI plays under the same access rules as people ("AI players that can't peek"). The full design is in `contract-design.md`.
+
+**D37. Every seat sends every transaction.** Keepers send dummy chalks and Hollow send dummy guards, so the number of transactions per seat reveals nothing.
+
+**Played before this:** a visible Keeper game in the browser, won on day 3. Snuffing 4 candles on day 2 left the Hollow without a kill. Questioning exposed both Hollow: each claimed a route through three candle rooms, and one lied that a Keeper had been in the Chapel with him.
+
+## Round 9 — the table and the castle, redrawn (2026-12-12)
+
+**D38. The Round Table screen.** Guests sit around a round table as their own pixel sprites, on red chairs, with name plates. A brass compass rose is inlaid in the wood, and the Hoard sits in the middle as a gold pile that grows with the fare. Clicking a guest puts their card on the table: their line, alibi bells and any caught lie. The talk moves to a chat panel on the right, styled like a meeting chat: the Steward's recap as a system note, each guest's line as a bubble with a head portrait, a coloured name and tags (SAW for a sighting, → who they name, LIE). Your own questions and accusations show as gold bubbles on the right. The panel scrolls to the newest line and shows a typing indicator while the minds think. Inspired by the show's table and by crew-meeting chats, but drawn in our own pixel style.
+
+**D39. The Guest Wing moves to the garret.** The tower floor's empty roof becomes the guests' quarters: 15 real 3×3 bedrooms (bed, rug, trunk, window), each with its own door. They line two corridors with a lounge between them (a stove to rest by, a water tank and a stove to hide behind, and the drawer-lock task), plus the lift landing and a storage attic at the south end. Seats are dealt across both corridors, so night traffic spreads out. The nights now happen one floor from the Turret door. The map shows each chamber's walls and owner.
+
+**D40. The upper floor's freed strip.** The old chamber strip is now a long Tapestry Gallery. The old Tapestry block is a new Withdrawing Room (fireplace, chairs and a hiding place) on the servants' routes.
+
+**Not done:** the central stair halls on each floor are still big and fairly empty. Their staircases fix their size, so they need their own pass.
+
+**D41. The garret, made escapable (from your playtest).** Being caught "out of sight" was footsteps: bare boards carry about 6 tiles in every direction, and the garret counted as boards. It's now carpeted (normal floor noise). Only one lantern patrol, the Steward, walks the garret at night; the Watchman stays on the battlements and the wizard stays out. Both corridor ends now open onto the battlements walk, so the garret is a loop with five exits instead of two dead ends. Four new hiding spots: the linen press, under the eaves, the boot cupboard and behind the barrels. The alibi tags on a guest's card now read "Says they were at 🔔1 Library…", where the number is the bell, one of the day's four time slots.
+
+**D42. Map v3 (from a full audit; see `map-v3.md`).**
+- **The Great Stair** now joins all four floors. Its left arm goes from the ground floor up to the upper floor. Its right arm goes from the ground floor down to the cellars, and from the Balcony up to the garret landing. The lift sits beside it.
+- **The Servants' Stair** runs Wine Cellar ↔ Kitchen ↔ Linen Room ↔ garret attic.
+- **The three empty 16×24 centre halls** shrink to 16×12 stair cores, and the space goes to three rooms: a 16×19 **Entrance foyer**, a 16×19 **Rain Loggia** colonnade, and a new **Cistern** in the cellars (pillars, hiding places, the Drowned Boy's route).
+
+**D43. You give your own alibi.** At the table you choose a room for each of the 4 bells, or say nothing. It's free and once a day, and it's filled in with where you really were. You may lie, but any guest who was in the room you name, or saw you somewhere else, calls it out, and suspicion of you rises. A Hollow never exposes its partner.
+
+**D44. Hollow passages (from studying Among Us vents).** Four floor hatches join far-apart rooms: Kitchen↔Chapel, Dining↔Crypt, Music↔Armory and Tunnels↔Ice House. Everyone can see them; only the Hollow can open them. Staff and Keeper bots never use them.
+
+**D45. Hatch sightings.** If a guest has a clear line of sight to a Hollow climbing into or out of a hatch, within sight range, they remember it. At the next Round Table they say it first, tagged SAW, and every Keeper's suspicion of that guest jumps sharply (+2.5). If you see it yourself, it goes into your notebook as a clue you can show at the table. A Hollow covers for its partner. You get a warning the moment you're seen.
+
+**D46. Door barring (from Among Us door locks).** The Hollow press **B** beside a doorway to bar it shut for 20 seconds, twice a day (night counts toward the day before). Planks and a countdown show on the door. It blocks everyone, the Hollow too, and blocks sight as well. Guests and staff whose route ran through it find another way. You can't bar a door while someone is standing in it.
+
+**D47. Sealed games (Zama FHEVM), as built.** One `Hollowmere` contract (`chain/contracts/Hollowmere.sol`) runs many games by id, for 5–12 seats.
+- **The deal:** encrypted randomness (`FHE.randEuint16` + `FHE.rem`) picks the k Hollow seats by encrypted rank, so nobody, not the host and not the server, sees the deal. Each seat may decrypt only its own role. Each Hollow also gets an encrypted partner bitmask.
+- **The day:** every living seat sends one transaction with encrypted inputs (`externalEuint8` / `externalEbool` with an input proof): its slate, its botch, and its candles carried to the altar. The contract keeps the tally, blanks, botches and the altar under encryption. `closeDay` computes the arg-max and tie/blank-majority checks homomorphically and makes only the verdict publicly decryptable: banished seat, that seat's role, the botch count, and the game status.
+- **The night:** the Hollow chalk a victim, a Keeper may sit a vigil, and a red letter may go out. The contract counts only real Hollow chalk on Keeper seats, needs the altar to meet its threshold, and lets a vigil block the blade. Only the victim (or "held") is revealed.
+- **Proofs:** results come back through `publicDecrypt` and are accepted only via `FHE.checkSignatures`; a forged result reverts.
+- **The end:** every role becomes publicly decryptable for the Chronicle.
+- **Budget:** the worst case at 12 seats / 3 Hollow stays under the per-transaction HCU limit of 20M (deal 15.0M, closeDay 9.4M) and the 5M depth limit (max 2.9M).
+
+**D48. AI players that can't peek.** In a sealed game every bot seat gets its own fresh wallet, made and held by the bot runner on the dev server (`app/server/sealed.ts`), never in the browser. Each bot decrypts only its own role (and its partners if Hollow), because the contract's ACL says so. Your wallet is made in your own tab, and your role, slate and night move leave the tab encrypted. The castle engine still plays the bots' minds, but every banishment and every death comes from the contract's KMS-proven verdict. The end screen checks the chain's public roles against the castle's (✓). Off-chain extras that could kill or turn someone (the poisoned cup, the red letter) are shut in sealed games, so nothing dies outside the contract. Sealed is solo for now.
+
+**D49. The Flood (split sabotage, from Among Us O2/Reactor).** From day 2, once a day, a Hollow (you with **F**, or a bot about every other day) opens the Cistern sluice and slips the bell rope. Two stations four floors apart, the Cistern (cellars) and the Bell Tower (tower), must both be reached by Keepers within 45 seconds, in any order. If not, the strongroom floods and the Hoard loses 40 coins. The nearest Keeper bots run for the stations once the alarm reaches them (6–16 seconds); Hollow bots stall. (The first playtest had 60 seconds and instant runners, and the Keepers held it 3 times out of 3.) Nobody is told who started it.
+
+**D50. Hollow bots use the castle like you do.**
+- **Hatches:** a Hollow bot won't climb through while someone can see it. It waits up to three times, then takes the long way round.
+- **Bars:** a Hollow bot that has just stepped through a doorway, with a guest coming up behind, may bar the door on them (once a day). If you see who did it, it goes into your notebook as a clue.
+
+In multiplayer, bars are sent to every screen, and the host checks that the tiles really are a doorway. Alibis, hatch sightings and the Flood go through the host. A guest may report only their own climbs and their own eyes; the host plays the bots.
+
+**D51. Relics: public odds, private results.**
+Each finished room task calls `searchRoom(score)` (up to 3 a day; bots search too). The contract rolls
+`FHE.randEuint8()` against a public table by score (0/32/80/128 out of 256), then a uniform kind with
+`FHE.randEuint8(4)`: Ward, Vote Seal, Lantern, Silver. The result is `allow`ed to the finder only. A Hollow's roll is
+`and`ed with "not Hollow", so they find nothing and nobody can tell. The Ward lives on chain: in `closeNight` it turns the
+blade like a vigil and is used up. The published "held" bit doesn't say which.
+Why: the bounty's own example ("odds that are provable but results that are private"), and it gives Keepers a reason to
+do tasks well that the Hollow can't share.
+
+**D52. The bot-role leak, scoped honestly.**
+The plan was to move the bots' decisions to the server. Reading the code showed that the bots' castle behaviour (routes,
+candles, hatches, bars, talk) runs in the tab and needs their roles, so moving only their votes would hide nothing.
+Done now: the runner no longer sends the Hollow bots' partner lists (unused), and a test checks it. The remaining limit
+is written in the README. The full fix is a server-run castle or sealed multiplayer.

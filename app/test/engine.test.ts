@@ -1,0 +1,463 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Game, openRooms, CHAPTERS } from '../src/engine.ts'
+
+/** Plays one full game with "you" acting at random. Returns the finished game. */
+export function play(seed: number, check = true, chapter = 2, seats?: number) {
+  const g = new Game(seed, { chapter, seats })
+  g.start()
+  g.beginDay()
+  let steps = 0
+  while (g.phase !== 'end') {
+    if (check) assert.ok(++steps < 400, `seed ${seed} never ended`)
+    else if (++steps > 400) break
+    if (!g.you.alive) { if (g.phase === 'table') g.haunt(g.pick(g.bots).id); g.autoStep(); continue }
+    if (g.phase === 'mission') g.mission(Math.floor(g.rand() * 4), g.you.traitor && g.rand() < 0.5)
+    else if (g.phase === 'explore') {
+      g.you.coins += 5
+      g.wish()
+      if (check) assert.equal(g.wish(), null) // only once a day
+      const rooms = openRooms(g.day).filter(r => g.canSearch(r))
+      for (const r of g.shuffle(rooms)) {
+        if (!g.torches) break
+        if (!g.canSearch(r) || (r === 'chapel' && g.day >= 3 && g.torches < 2)) continue
+        if (r === 'wing') g.searchChamber(g.pick(g.bots).id, g.rand() < 0.8)
+        else g.search(r, g.rand() < 0.8)
+      }
+      g.candle(g.pick(openRooms(g.day)))
+      g.toTable()
+    } else if (g.phase === 'table') {
+      g.recap()
+      const said = g.testimony()
+      if (check) for (const x of said) assert.ok(x.text && g.players[x.target].alive && x.target !== x.who, 'testimony names a living other guest')
+      const r = g.rand(), t = g.pick(g.bots).id
+      g.ask(t, 'where'); g.ask(t, g.pick(['suspect', 'vote'] as const))
+      if (check) assert.deepEqual(g.ask(t, 'where'), [], 'two questions per table')
+      if (r < 0.15) g.silent(); else g.speak(r < 0.6 ? 'accuse' : 'defend', t, g.rand() < 0.5)
+      if (check) assert.deepEqual(g.speak('accuse', t, false), [], 'one move per table')
+      g.peekSlate()
+      g.vote(g.rand() < 0.2 ? null : g.pick(g.bots).id)
+    } else if (g.phase === 'night') {
+      if (!g.you.traitor) g.nightChoice = g.pick([{ kind: 'sleep' }, { kind: 'vigil', target: g.pick(g.bots).id }, { kind: 'walk', seen: g.rand() < 0.3 }] as const)
+      g.night(g.needsYourKill() ? g.pick(g.alive.filter(p => !p.traitor)).id : undefined)
+    } else if (g.phase === 'breakfast') g.beginDay()
+  }
+  return g
+}
+
+test('random full games always end correctly, in every chapter', () => {
+  for (let seed = 1; seed <= 600; seed++) {
+    const ch = CHAPTERS[seed % 2]
+    const g = play(seed, true, ch.n)
+    assert.equal(g.players.length, ch.seats)
+    const h = g.players.filter(p => p.traitor).length
+    assert.ok(h === ch.hollow || (g.recruited && h === ch.hollow + 1), 'only one recruit can add a Hollow')
+    const t = g.alive.filter(p => p.traitor).length
+    assert.equal(g.winner, t === 0 || (ch.n === 1 && g.hoard >= g.fare) ? 'keepers' : 'hollow', `seed ${seed}`)
+    if (g.winner === 'hollow') assert.ok(t >= g.alive.length - t)
+    for (const log of g.logs) {
+      if (log.mission) assert.ok(log.mission.progress <= log.mission.goal && log.mission.contributions + log.mission.saboteurs === g.players.filter(p => !p.out || p.out.day >= log.day).length)
+      if (log.verdict && log.verdict !== 'banished') assert.ok(!log.cost && log.banished === null, 'a tie or blank majority costs nothing')
+    }
+    for (const log of g.logs) for (const p of g.players) {
+      if (p.out && p.out.day < log.day) assert.equal(log.visits[p.id].length, 0, 'dead guests do not walk')
+      if (p.out && p.out.day < log.day) assert.equal(log.votes[p.id], null, 'dead guests do not vote')
+    }
+    assert.ok(g.you.coins >= 0)
+    assert.ok(g.hoard >= 0)
+  }
+})
+
+test('the lobby picks 7 to 15 guests and the Hollow count follows', () => {
+  for (const [seats, hollow] of [[4, 1], [5, 1], [6, 2], [7, 2], [8, 2], [9, 2], [10, 3], [12, 3], [13, 4], [15, 4]]) {
+    const g = new Game(seats, { seats }); g.start()
+    assert.equal(g.players.length, seats)
+    assert.equal(g.players.filter(p => p.traitor).length, hollow)
+    for (let seed = 1; seed <= 100; seed++) assert.ok(play(seed * 31 + seats, true, 2, seats).winner, `${seats} seats, seed ${seed}`)
+  }
+})
+
+test('recruiting: once, only after a Hollow is banished, never handing over the game', () => {
+  let joined = 0, offered = 0
+  for (let seed = 1; seed <= 1500; seed++) {
+    const g = new Game(seed, { seats: 8 }); g.start(); g.beginDay()
+    for (let i = 0; i < 400 && !g.winner; i++) {
+      if (g.phase === 'table') g.vote(g.pick(g.bots).id)
+      else if (g.phase === 'night') {
+        const before = g.players.filter(p => p.traitor).length, could = g.canRecruit
+        if (g.you.traitor && g.you.alive && could && g.rand() < 0.5) g.night(undefined, { recruit: g.pick(g.alive.filter(p => !p.traitor)).id })
+        else if (g.needsYourKill()) g.night(g.pick(g.alive.filter(p => !p.traitor)).id)
+        else g.night(undefined, { join: g.rand() < 0.5 })
+        const after = g.players.filter(p => p.traitor).length
+        if (after > before) { joined++; assert.ok(could && g.logs.some(l => l.banished !== null && l.day < g.day + 1 && g.players[l.banished].out?.how === 'banished' && l.banished !== null), 'recruit only when allowed'); assert.ok(!g.winner || g.winner === 'keepers', 'a recruit never wins it outright') }
+        if (g.recruited) offered++
+      } else g.autoStep()
+    }
+    assert.ok(g.players.filter(p => p.traitor).length <= 3)
+  }
+  assert.ok(joined > 0 && offered > 0, `recruiting happened (${joined} joined)`)
+})
+
+test('balance: Keepers win 40-60% (±5) at every table size', () => {
+  for (const seats of [7, 8, 9, 10, 11, 12, 13, 14, 15]) {
+    let keep = 0; const N = 600
+    for (let seed = 1; seed <= N; seed++) {
+      const g = new Game(seed * 7919 + seats, { seats, chapter: 1 }); g.start()
+      for (let i = 0; i < 300 && !g.winner; i++) {
+        if (g.phase === 'letter' || g.phase === 'breakfast') g.beginDay()
+        else if (g.phase === 'mission') g.mission(1 + Math.floor(g.rand() * 3))
+        else if (g.phase === 'explore') g.toTable()
+        else if (g.phase === 'table') g.vote(g.rand() < 0.2 ? null : g.pick(g.bots).id)
+        else if (g.phase === 'night') g.night(g.needsYourKill() ? g.pick(g.alive.filter(p => !p.traitor)).id : undefined)
+      }
+      if (g.winner === 'keepers') keep++
+    }
+    const pct = keep / N * 100
+    assert.ok(pct >= 35 && pct <= 65, `${seats} guests: Keepers win ${pct.toFixed(1)}%`)
+  }
+})
+
+test('claims: Keepers only muddle bells, and only the Hollow ever claim a sealed room', () => {
+  let sealedLies = 0
+  for (let seed = 1; seed <= 400; seed++) {
+    const g = new Game(seed, { seats: 8, chapter: 2 }); g.start()
+    for (let i = 0; i < 200 && !g.winner; i++) {
+      if (g.phase === 'letter' || g.phase === 'breakfast') g.beginDay()
+      else if (g.phase === 'mission') g.mission(g.rand() < 0.5 ? 0 : 2)
+      else if (g.phase === 'explore') g.toTable(g.rand())
+      else if (g.phase === 'table') { for (const b of g.bots.filter(p => p.alive).slice(0, 2)) g.ask(b.id, 'where'); g.vote(g.pick(g.bots).id) }
+      else if (g.phase === 'night') g.night(g.needsYourKill() ? g.pick(g.alive.filter(p => !p.traitor)).id : undefined)
+    }
+    for (const c of g.claims) {
+      const liar = g.players[c.who]
+      // a Keeper never invents a room: a false alibi is only a muddled bell, a room they really visited that day
+      if (c.witness === undefined && !liar.traitor && !c.truth) assert.ok(c.who === c.about && g.logs.find(l => l.day === c.day)!.slots[c.who].includes(c.room), `seed ${seed}: Keeper ${liar.name} invented ${c.room}`)
+      if (g.logs.find(l => l.day === c.day)!.sealed.includes(c.room)) { assert.ok(liar.traitor || c.witness !== undefined, `seed ${seed}: a Keeper claimed sealed ${c.room}`); sealedLies++ }
+    }
+  }
+  assert.ok(sealedLies > 0, 'the sealed-room tell should happen sometimes')
+})
+
+test('the bell needs a majority, chapters have their own rules, practice picks your role', () => {
+  const g = new Game(3, { seats: 7, chapter: 1 }); g.start('hollow')
+  assert.ok(g.you.traitor && g.players.filter(p => p.traitor).length === g.hollowCount)
+  const k = new Game(4, { seats: 7 }); k.start('keeper'); assert.ok(!k.you.traitor)
+  g.beginDay(); g.mission(2)
+  const early = g.bellVotes(0.05), late = g.bellVotes(1)
+  assert.ok(early.yes < early.need && late.yes >= late.need)
+  // the Ferry: a full Hoard sails the Keepers home at dawn
+  const f = new Game(5, { seats: 6, chapter: 1 }); f.start('keeper'); f.beginDay(); f.mission(2); f.toTable()
+  f.vote(null); f.hoard = f.fare
+  if (f.phase === 'night') { f.night(); assert.equal(f.winner, 'keepers') }
+  // the Drowning floods the cellars from day 3
+  assert.ok(openRooms(3, 3).every(r => !openRooms(3, 0).includes(r) || !['crypt', 'wine', 'dungeon', 'vault'].includes(r)))
+})
+
+test('secret sabotage stays secret: the bots only ever see the count', () => {
+  const rise = (sabotage: boolean) => {
+    let sum = 0, n = 0
+    for (let seed = 1; seed <= 500; seed++) {
+      const g = new Game(seed, { seats: 7, chapter: 2 }); g.start('hollow'); g.beginDay()
+      const keep = g.bots.filter(b => !b.traitor), before = keep.map(b => g.sus[b.id][0])
+      g.mission(2, sabotage)
+      keep.forEach((b, i) => { sum += g.sus[b.id][0] - before[i]; n++ })
+    }
+    return sum / n
+  }
+  const honest = rise(false), saboteur = rise(true)
+  // a sabotaged mission makes Keepers a little twitchy at random; it must not point at you more than chance
+  assert.ok(saboteur - honest < 0.05, `sabotage leaked: +${(saboteur - honest).toFixed(3)} suspicion on you`)
+})
+
+test('a Hollow night without blood still does something: forge, listen, hide a candle', () => {
+  const toNight = (seed: number): Game => {
+    const g = new Game(seed, { seats: 7, chapter: 2 }); g.start('hollow'); g.beginDay()
+    g.mission(2, false); g.toTable(); g.vote(null)
+    if (g.phase !== 'night' || !g.you.alive) return toNight(seed + 100) // the table banished you: try another evening
+    assert.ok(g.conclave) // night one at seven seats: the conclave
+    return g
+  }
+  let g = toNight(5); const k = g.alive.find(p => !p.traitor)!
+  g.night(undefined, { forge: k.id })
+  assert.ok(g.forged.has(k.id)); assert.ok(g.nightNote.some(l => l.includes('forged letter')))
+  g = toNight(6); g.night(undefined, { listen: g.alive.find(p => !p.traitor)!.id })
+  assert.ok(g.nightNote.some(l => l.includes('mutter')))
+  g = toNight(7); const lit = g.lit; g.night(undefined, { keep: true })
+  assert.equal(g.carry, lit + 1) // night one burns nothing: every candle carries over
+})
+
+test('hooded partners: the altar vote, a split spares everyone, the blade refuses its own', () => {
+  let split = 0, refused = 0, killed = 0
+  for (let seed = 1; seed <= 300; seed++) {
+    const g = new Game(seed, { seats: 10, chapter: 2 }); g.start('hollow')
+    assert.equal(g.knownPartners().length, 0, 'the letter names nobody')
+    assert.equal(new Set(g.players.filter(p => p.traitor).map(p => g.sigil.get(p.id))).size, 3, 'each Hollow has its own sigil')
+    for (let i = 0; i < 200 && !g.winner; i++) {
+      if (g.phase === 'letter' || g.phase === 'breakfast') g.beginDay()
+      else if (g.phase === 'mission') g.mission(2)
+      else if (g.phase === 'explore') { g.log.candles.forEach(c => c.state = 'taken'); g.toTable() }
+      else if (g.phase === 'table') g.vote(null)
+      else if (g.phase === 'night') {
+        if (!g.needsYourKill()) { g.night(); continue }
+        const bots = g.altarVotes(), pick = g.pick(g.alive.filter(p => !p.isYou)), before = g.alive.length
+        g.night(pick.id)
+        if (pick.traitor) { refused++; assert.ok(g.known.has(pick.id), 'chalking a partner unmasks them'); assert.ok(pick.alive) }
+        const votes = [...bots.map(b => b.target), ...(pick.traitor ? [] : [pick.id])]
+        const tally = new Map<number, number>(); for (const t of votes) tally.set(t, (tally.get(t) ?? 0) + 1)
+        const best = Math.max(...tally.values()), tie = [...tally.values()].filter(c => c === best).length > 1
+        if (tie) { split++; assert.equal(g.alive.length, before, 'a split chalk kills nobody') }
+        else if (g.alive.length < before) killed++
+      }
+    }
+  }
+  assert.ok(split > 0 && refused > 0 && killed > 0, `split ${split}, refused ${refused}, killed ${killed}`)
+})
+
+test('a Hollow carries candles to the altar; room tasks fill the Hoard at dusk', () => {
+  const g = new Game(3, { seats: 9, chapter: 1 }); g.start('hollow'); g.beginDay(); g.startDay()
+  assert.equal(g.phase, 'explore')
+  const before = g.lit
+  g.candle(g.log.candles[0].room)
+  assert.equal(g.held, 1); assert.equal(g.lit, before) // in the pocket, not on the altar
+  assert.equal(g.placeHeld(), 1); assert.equal(g.lit, before + 1)
+  const hoard = g.hoard; g.toTable()
+  assert.equal(g.phase, 'table'); assert.ok(g.hoard > hoard); assert.ok(!g.log.cost)
+})
+
+test('bell ledgers: who stood where, candles vanish at a bell, and a read ledger catches a lie', () => {
+  let vanished = 0, caught = 0
+  for (let seed = 1; seed <= 200; seed++) {
+    const g = new Game(seed, { seats: 9, chapter: 1 }); g.start('keeper'); g.beginDay(); g.startDay()
+    g.ringBell(); g.ringBell()
+    assert.equal(g.bell, 2)
+    const room = g.log.slots[1][0] ?? g.log.slots[1][1]
+    if (!room) continue
+    const lines = g.ledger(room)
+    assert.equal(lines.length, 2)
+    const b = g.log.slots[1][0] === room ? 0 : 1
+    if (!g.log.smudged.includes(`${room}:${b}`)) assert.ok(lines[b].includes(g.players[1].name))
+    for (const c of g.log.candles) if (c.state === 'taken') { vanished++; assert.ok(g.at(c.room, c.bell!).some(id => g.players[id].traitor)) }
+    // a Hollow claims a room it never entered: the read ledger proves it
+    const t = g.bots.find(p => p.traitor)!, fake = (['library', 'kitchen', 'music', 'crypt'] as const).find(r => !g.log.slots[t.id].includes(r))!
+    g.ledger(fake)
+    if (g.caught({ day: g.day, who: t.id, about: t.id, room: fake, truth: false })) caught++
+  }
+  assert.ok(vanished > 20, `candles vanished ${vanished}`); assert.ok(caught > 150, `caught ${caught}`)
+})
+
+test('multiplayer: two people share one game; slates and nights wait for both; a saved game rolls on identically', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = new Game(seed, { seats: 9 })
+    const b = g.join('Bea')!
+    assert.ok(b > 0 && g.isHuman(b) && g.players[b].name === 'Bea')
+    g.start()
+    g.beginDay(); g.startDay()
+    // each person walks and reads their own ledger
+    g.as(0, () => g.here('library')); g.as(b, () => g.here('kitchen'))
+    g.ringBell()
+    assert.ok(g.at('library', 0).includes(0) && g.at('kitchen', 0).includes(b))
+    g.as(b, () => g.ledger('kitchen'))
+    assert.deepEqual(g.log.read[b], ['kitchen']); assert.deepEqual(g.log.read[0], [])
+    g.as(0, () => { g.torches = 1 }); assert.equal(g.L[b].torches, 3) // torches are per person
+    g.toTable(1)
+    // the slates turn only when both have chalked
+    const pick = (s: number) => g.alive.find(p => p.id !== s)!.id
+    assert.equal(g.as(0, () => g.vote(pick(0))), undefined)
+    assert.equal(g.phase, 'table')
+    const out = g.as(b, () => g.vote(pick(b)))
+    assert.notEqual(out, undefined)
+    if (g.phase === 'end') continue
+    assert.equal(g.phase, 'night')
+    // the night waits for every living person
+    const live = g.humans.filter(h => g.players[h].alive)
+    const first = live[0], kill = (s: number) => g.players[s].traitor && g.ritualReady ? g.alive.find(p => !p.traitor)!.id : undefined
+    if (live.length === 2) { assert.equal(g.as(first, () => g.night(kill(first))), false); assert.equal(g.phase, 'night') }
+    const copy = Game.load(g.save())
+    assert.equal(Game.load(g.save()).rand(), Game.load(g.save()).rand()) // same dice
+    for (const s of live.slice(live.length === 2 ? 1 : 0)) g.as(s, () => g.night(kill(s)))
+    for (const s of live.slice(live.length === 2 ? 1 : 0)) copy.as(s, () => copy.night(kill(s)))
+    assert.ok(['breakfast', 'end'].includes(g.phase))
+    assert.equal(copy.save(), g.save()) // a replica given the same moves stays identical
+    for (const h of live) assert.ok(Array.isArray(g.L[h].nightNote))
+  }
+})
+
+test('AI minds: valid choices steer talk, slates and the blade; invalid ones change nothing', () => {
+  const g = new Game(7, { seats: 9, chapter: 1 }); g.start('keeper'); g.beginDay(); g.startDay(); g.toTable()
+  const k = g.brief('keeper'), h = g.brief('hollow')
+  assert.ok(k.guests.length && h.guests.length && k.guests.every(x => !h.guests.some(y => y.name === x.name)))
+  assert.ok(!k.guests.some(x => x.notes.some(n => n.includes('Hollow.'))), 'Keeper briefs never carry Hollow secrets')
+  const keeper = g.log.talk.find(x => !g.players[x.who].traitor && !x.strong)!, hollow = g.bots.find(b => b.traitor)!
+  const victim = g.bots.find(b => !b.traitor && b.id !== keeper.who)!, sus = g.players.find(p => p.alive && p.id !== keeper.who && p.id !== 0)!
+  g.mind(g.day, 'keeper', [
+    { id: keeper.who, say: `I keep thinking about ${sus.name}, honestly.`, suspect: sus.id, vote: sus.id, thought: 'quiet all day' },
+    { id: hollow.id, say: 'not mine to play', suspect: sus.id, vote: sus.id, thought: '' }, // wrong side: ignored
+    { id: keeper.who + 100, say: 'ghost', suspect: 0, vote: null, thought: '' }, // no such guest: ignored
+  ])
+  assert.equal(keeper.text, `I keep thinking about ${sus.name}, honestly.`); assert.ok(keeper.ai)
+  const other = g.log.talk.find(x => !g.players[x.who].traitor && !x.strong && x !== keeper)
+  if (other) { const was = other.text; g.mind(g.day, 'keeper', [{ id: other.who, say: `I saw ${sus.name} in the Kitchen, I swear.`, suspect: sus.id, vote: null, thought: '' }]); assert.equal(other.text, was, 'an invented sighting is refused') }
+  assert.equal(g.lean[keeper.who], sus.id); assert.equal(g.lean[hollow.id], undefined)
+  g.mind(g.day, 'hollow', [], g.players.find(p => p.traitor && p.id !== hollow.id)?.id ?? hollow.id) // a partner is never the victim
+  assert.equal(g.mindKill, null)
+  g.mind(g.day, 'hollow', [], victim.id); assert.equal(g.mindKill, victim.id)
+  g.mind(g.day - 1, 'hollow', [], sus.id); assert.equal(g.mindKill, victim.id) // a stale day's answer is dropped
+  const r = g.vote(null)
+  if (r !== undefined && g.phase === 'night') assert.ok(g.altarVotes().every(v => v.target === victim.id))
+  assert.ok(!g.save().includes('undefined'))
+})
+
+test('AI minds plan the morning: rooms, shadowing, botching, focus; a bot vigil turns the blade', () => {
+  const g = new Game(11, { seats: 9, chapter: 1 }); g.start('keeper'); g.beginDay(); g.startDay()
+  const k = g.dawnBrief('keeper'), h = g.dawnBrief('hollow')
+  assert.equal(k.candles.length, 0, 'Keepers are not told where candles burn'); assert.ok(h.candles.length)
+  const keepers = g.bots.filter(b => !b.traitor), hol = g.bots.filter(b => b.traitor)
+  const [a, b2] = keepers, H = hol[0]
+  g.dayPlan(g.day, 'hollow', [{ id: H.id, rooms: [h.candles[0], 'No Such Room'], follow: null, focus: a.id, botch: false, thought: 'lie low' }])
+  assert.equal(g.log.visits[H.id].length, 1); assert.equal(g.reason[H.id], a.id); assert.equal(g.botch[H.id], false)
+  g.dayPlan(g.day, 'keeper', [
+    { id: a.id, rooms: [], follow: H.id, focus: H.id, thought: 'watch them' },
+    { id: b2.id, rooms: [k.rooms[0], k.rooms[0], k.rooms[1]], follow: null, focus: null, thought: '' },
+    { id: H.id, rooms: [k.rooms[2]], follow: null, focus: null, thought: 'wrong side' },
+  ])
+  assert.deepEqual(g.log.slots[a.id], g.log.slots[H.id], 'a shadow walks the same route'); assert.equal(g.log.visits[b2.id].length, 2)
+  assert.equal(g.log.visits[H.id].length, 1, 'the Keeper call cannot move a Hollow')
+  g.ringBell(); const before = JSON.stringify(g.log.slots); g.dayPlan(g.day, 'keeper', [{ id: b2.id, rooms: [k.rooms[3]], follow: null, focus: null, thought: '' }])
+  assert.equal(JSON.stringify(g.log.slots), before, 'no replanning once the bells ring')
+  // night: every Keeper bot guards the same guest, so the one on vigil turns the blade
+  g.toTable(); const victim = keepers[2]
+  g.mind(g.day, 'keeper', keepers.map(x => ({ id: x.id, say: '', suspect: H.id, vote: null, thought: '', guard: victim.id })))
+  g.mind(g.day, 'hollow', [], victim.id, null)
+  assert.equal(g.recruitPick, null)
+  assert.ok(Object.values(g.guards).every(t => t === victim.id))
+})
+
+test('the Hollow minds’ victim dies on a ritual night (all-bot Hollow)', () => {
+  let checked = 0
+  for (let seed = 1; seed <= 20; seed++) {
+    const g = new Game(seed, { seats: 9, chapter: 1 }); g.start('keeper')
+    for (let d = 0; d < 2 && g.phase !== 'end'; d++) {
+      g.beginDay(); g.startDay(); g.toTable()
+      const victim = g.bots.find(b => !b.traitor)
+      if (d === 1 && victim) { g.carry = 10; g.mind(g.day, 'hollow', [], victim.id) }
+      if (g.vote(null) === undefined || g.phase !== 'night') break
+      if (d === 1 && victim && !g.players[victim.id].alive) break // banished at the table: the pick no longer stands
+      g.night()
+      if (d === 1 && victim && g.players[victim.id].alive === false) checked++
+      else if (d === 1 && victim && g.log.murdered !== null && !g.log.blocked && !g.recruited) assert.fail(`seed ${seed}: ${g.log.murdered} died, not ${victim.id}`)
+    }
+  }
+  assert.ok(checked > 10, `only ${checked} ritual nights`)
+})
+
+test('your alibi: the truth goes unchallenged, a lie gets called out by a witness, and only once a day', () => {
+  let called = 0
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = new Game(seed, { chapter: 2 })
+    g.start(); g.beginDay()
+    while (g.phase !== 'explore' && g.phase !== 'end') { if (g.phase === 'mission') g.mission(0, false); else g.autoStep() }
+    if (g.phase !== 'explore') continue
+    g.toTable()
+    if (g.phase !== 'table') continue
+    // put you somewhere known at bell 1, then claim a room a bot was in at that bell
+    const bot = g.bots.find(b => b.alive && g.log.slots[b.id][0] && !(b.traitor && g.you.traitor))
+    if (!bot) continue
+    const room = g.log.slots[bot.id][0]!
+    g.log.mine[g.seat][0] = [g.alibiRooms().find(r => r !== room && !g.bots.some(b => g.log.slots[b.id][0] === r))!]
+    const lines = g.giveAlibi([room, null, null, null])
+    assert.equal(g.claims.find(c => c.who === g.seat && c.bell === 0)?.truth, false)
+    assert.deepEqual(g.giveAlibi([room, null, null, null]), [], 'only once a day')
+    if (lines.length) called++
+  }
+  assert.ok(called >= 20, `a witness called out the lie in only ${called} games`)
+  // telling the truth draws no callout
+  const g = new Game(3, { chapter: 2 }); g.start(); g.beginDay()
+  while (g.phase !== 'explore') { if (g.phase === 'mission') g.mission(0, false); else g.autoStep() }
+  g.toTable()
+  const truth = [0, 1, 2, 3].map(b => g.log.mine[g.seat][b]?.[0] ?? null)
+  assert.deepEqual(g.giveAlibi(truth), [])
+})
+
+test('hatch sightings: a Keeper who saw a Hollow use a hatch names them at the table; a Hollow covers its partner', () => {
+  let named = 0, tried = 0
+  for (let seed = 1; seed <= 20; seed++) {
+    const g = new Game(seed, { chapter: 2 })
+    g.start(); g.beginDay()
+    while (g.phase !== 'explore' && g.phase !== 'end') { if (g.phase === 'mission') g.mission(0, false); else g.autoStep() }
+    if (g.phase !== 'explore') continue
+    const hollow = g.bots.filter(b => b.alive && b.traitor), keeper = g.bots.find(b => b.alive && !b.traitor && b.id !== g.silenced)
+    if (!hollow.length || !keeper) continue
+    tried++
+    assert.ok(g.sawHatch(keeper.id, hollow[0].id, 'kitchen'))
+    assert.equal(g.sawHatch(keeper.id, hollow[0].id, 'kitchen'), false, 'once a day per pair')
+    if (hollow[1]) assert.equal(g.sawHatch(hollow[1].id, hollow[0].id, 'kitchen'), false, 'partners cover')
+    g.toTable()
+    const line = g.testimony().find(x => x.who === keeper.id)
+    if (line && line.target === hollow[0].id && line.strong && /hatch/.test(line.text)) named++
+  }
+  assert.ok(tried >= 10 && named === tried, `named ${named} of ${tried}`)
+})
+
+test('sealed games: roles come from the deal, the chain verdict decides banish and blade, and nothing kills off chain', () => {
+  const g = new Game(7, { chapter: 2, seats: 9 })
+  const dealt = [false, true, false, false, true, false, false, false, false]
+  g.sealed = true
+  g.start(undefined, dealt)
+  assert.deepEqual(g.players.map(p => p.traitor), dealt)
+  assert.throws(() => new Game(8, { chapter: 2, seats: 9 }).start(undefined, [true, true, true, false, false, false, false, false, false]), /bad deal/)
+  g.beginDay()
+  while (g.phase !== 'explore') { if (g.phase === 'mission') g.mission(0, false); else g.autoStep() }
+  g.toTable()
+  const b = g.ballots(3)
+  assert.equal(b[0], 3)
+  const moves = g.dayMoves(b)
+  assert.equal(Object.keys(moves).length, g.alive.length)
+  assert.ok(Object.entries(moves).every(([id, m]) => !m.botch || g.players[+id].traitor), 'only the Hollow botch')
+  g.chainVerdict = 5 // whatever the engine counted, the contract's verdict stands
+  const out = g.vote(3)
+  assert.equal(out?.id, 5)
+  assert.equal(g.players[5].alive, false)
+  if (g.phase === 'night') {
+    assert.equal(g.canRecruit, false)
+    const n = g.nightMoves()
+    assert.ok(Object.entries(n).every(([id, m]) => m.blade === null || g.players[+id].traitor))
+    g.chainNight = { victim: 2, held: false }
+    g.night()
+    assert.equal(g.players[2].alive, false)
+    assert.equal(g.log.murdered, 2)
+  }
+})
+
+test('the Flood: only a Hollow starts it, once a day; both stations in time hold it, otherwise the Hoard loses coins', () => {
+  const g = new Game(5, { chapter: 2, seats: 9 })
+  g.start(undefined, [false, true, false, false, true, false, false, false, false])
+  g.day = 2; g.phase = 'explore'; g.hoard = 100
+  assert.equal(g.startFlood(0, 0), false, 'a Keeper cannot')
+  assert.equal(g.startFlood(1, 0), true)
+  assert.equal(g.startFlood(4, 1), false, 'one at a time, once a day')
+  assert.equal(g.fixFlood('sluice', 10), false)
+  assert.equal(g.fixFlood('sluice', 11), false, 'the same station twice does not count')
+  assert.equal(g.tickFlood(30), 'rising')
+  assert.equal(g.fixFlood('rope', 40), true)
+  assert.equal(g.flood, null)
+  assert.equal(g.hoard, 100)
+  g.day = 3
+  assert.equal(g.startFlood(4, 100), true)
+  g.fixFlood('rope', 120)
+  assert.equal(g.tickFlood(161), 'flooded')
+  assert.equal(g.hoard, 60)
+  assert.match(g.findings[0].lines[0], /Cistern sluice/)
+  assert.equal(g.tickFlood(170), 'none')
+})
+
+test('relics drawn on chain land in the castle: Ward, Vote Seal, Lantern, Silver', () => {
+  const g = new Game(5, { chapter: 2, seats: 9 })
+  g.start('keeper')
+  const coins = g.you.coins
+  assert.equal(g.relic(0), null, 'nothing found, nothing changes')
+  assert.equal(g.relic(1)?.fx, 'shield'); assert.equal(g.you.shield, true)
+  g.relic(2); assert.equal(g.items.seal, true)
+  g.relic(3); assert.equal(g.items.lantern, true)
+  g.relic(4); assert.equal(g.you.coins, coins + 15)
+  assert.equal(g.findings.length, 4)
+})
