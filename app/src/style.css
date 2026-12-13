@@ -899,3 +899,36 @@ body:has(.hud .stats:not(:empty)) .hud .tabs.small { margin-right: 74px; }
   body:has(.hud .stats:not(:empty)) .hud .tabs.small { margin-right: 64px; }
   .tkpanel { width: 100%; }
 }
+/* a verdict the chain hasn't proven yet: greyed, with a stamp that flips to PROVEN in place */
+[data-proof] > :not(.pstamp):not(.btn) { transition: filter .6s steps(4), opacity .6s steps(4); }
+.unproven > :not(.pstamp):not(.btn) { filter: grayscale(1) brightness(.8); opacity: .7; }
+.pstamp { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; max-width: 560px; margin: 10px auto; padding: 6px 10px; font-size: .8rem; color: var(--muted); border: 2px dashed #c9a35a66; background: #00000055; }
+.pstamp:empty { display: none; }
+.pstamp.sealing { animation: flicker 1.4s steps(2) infinite; }
+.pstamp.ok { color: var(--ink); border: 2px solid var(--gold); }
+.pstamp.ok b { color: var(--gold); }
+.pstamp.fail { color: var(--red); border-color: var(--red); }
+.tklist li[data-act] { cursor: pointer; } .tklist li[data-act]:not(.done):hover b { color: var(--gold); text-decoration: underline; }
+@media (max-width: 860px) { .use { bottom: calc(58px + env(safe-area-inset-bottom)); } } /* above the castle's bar */
+.phonenote { display: none; }
+@media (max-width: 640px) { .phonenote { display: block; margin: 6px auto 0; font-size: .72rem; color: var(--muted); text-align: center; } }
+/* the Hollow letter: the candle job as three plain steps */
+.hjob { text-align: left; margin: 10px auto; max-width: 460px; padding-left: 22px; line-height: 1.45; font-size: .92rem; }
+.hjob li { margin: 4px 0; }
+.hjob b { color: var(--red, #ff5d6c); }
+/* ?verify=<id>: the public check of a finished sealed game */
+.verify { position: fixed; inset: 0; z-index: 9999; overflow: auto; background: #07090cf2; color: var(--ink, #e9e2cf); display: flex; justify-content: center; padding: 28px 14px; }
+.vbox { max-width: 760px; width: 100%; }
+.vbox h1 { font-family: Silkscreen, monospace; color: var(--gold, #f3c04f); letter-spacing: 2px; font-size: 1.6rem; margin: 0 0 6px; }
+.vbox .sub { color: var(--muted, #9a937f); font-size: .9rem; line-height: 1.45; }
+.vbox a:not(.btn) { color: var(--gold, #f3c04f); }
+.vnote { font-family: Silkscreen, monospace; color: var(--muted, #9a937f); }
+.vres { font-family: Silkscreen, monospace; font-size: 1.1rem; padding: 10px 12px; border: 2px solid; margin: 14px 0; }
+.vres.ok { color: #7be0a4; border-color: #2f6b49; } .vres.no { color: #ff6b6b; border-color: #7a2c2c; }
+.vlist { list-style: none; padding: 0; margin: 0 0 14px; line-height: 1.5; }
+.vlist li { padding: 7px 10px; border-bottom: 1px solid #ffffff14; }
+.vlist li.ok b { color: #7be0a4; } .vlist li.no b { color: #ff6b6b; } .vlist li.na b { color: var(--muted, #9a937f); }
+.vroles { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.vroles span { padding: 4px 8px; border: 1px solid #ffffff22; font-family: Silkscreen, monospace; font-size: .8rem; }
+.vroles span.h { color: #ff6b6b; border-color: #7a2c2c; }
+.vbox code { background: #ffffff10; padding: 1px 5px; word-break: break-all; }

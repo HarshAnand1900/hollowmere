@@ -467,3 +467,55 @@ test('a bot line naming a guest who is not at this table is dropped', async () =
   assert.equal(fits('I saw Clara near Theo', ['Theo', 'Mira']), false)
   assert.equal(fits('Theo again, really?', ['Theo']), true)
 })
+
+test('you can catch a lie from what you saw yourself, not only from ledgers', () => {
+  const g = new Game(7, { chapter: 1, seats: 7 }), me = g.seat
+  const slots = Array.from({ length: 7 }, () => [null, null, null, null] as (string | null)[])
+  slots[3][1] = 'kitchen'; slots[4][1] = 'wine' // at bell 2 the witness stood in the Kitchen, the accused in the Wine Cellar
+  const log = { day: 1, slots, mine: Array.from({ length: 7 }, () => [[], [], [], []]), read: [], readTo: [], smudged: [] }
+  ;(g as any).logs = [log]
+  const claim = { day: 1, who: 3, about: 4, room: 'tunnels', bell: 1, truth: false } as any
+  assert.equal(g.caught(claim), false) // you saw nothing, read nothing
+  log.mine[me][1] = ['kitchen'] as any // you stood in the Kitchen beside the witness
+  assert.equal(g.caught(claim), true)
+})
+
+test('a bot line is not said twice until every line in its pool has been', () => {
+  const g = new Game(5, { chapter: 1, seats: 7 }), used = new Set<number>(), opts = ['a', 'b', 'c', 'd']
+  const first = Array.from({ length: 4 }, () => g.rotate(used, opts))
+  assert.deepEqual([...first].sort(), opts)
+  assert.ok(opts.includes(g.rotate(used, opts)) && used.size === 1, 'the pool starts over once empty')
+})
+
+test('a Hollow is never offered their partner’s lie to catch', () => {
+  const g = new Game(4, { chapter: 1, seats: 7 }); g.start('hollow'); g.beginDay(); g.toTable()
+  const mate = g.partners()[0].id, keeper = g.bots.find(b => !b.traitor)!.id
+  for (const who of [mate, keeper]) g.claims.push({ day: g.day, who, about: g.seat, room: 'kitchen', bell: 0, truth: false } as any) // a lie about where you were
+  assert.ok(g.lies().has(keeper), 'a Keeper’s lie is still yours to catch')
+  assert.ok(!g.lies().has(mate), 'your partner’s is not')
+})
+
+test('in a sealed game the Ice House never reads a slate', () => {
+  for (let s = 1; s <= 40; s++) {
+    const g = new Game(s, { chapter: 1, seats: 7 }); g.start('keeper'); g.beginDay(); g.toTable(); g.vote(g.bots[0].id)
+    if (g.phase === 'night') g.night()
+    if (g.phase === 'end') continue
+    g.beginDay(); if (g.phase === 'mission') g.mission(2, false); g.sealed = true; g.torches = 3
+    if (!g.canSearch('icehouse')) continue
+    const f = g.search('icehouse')
+    assert.ok(!f.lines.join(' ').includes('chalked'), f.lines.join(' '))
+    return
+  }
+  assert.fail('no seed reached the Ice House')
+})
+
+test('the verify page catches verdicts that disagree with the decrypted roles', async () => {
+  const { checkRoles } = await import('../src/verify.ts')
+  const roles = [false, false, false, true, false, false, true] // game #45 as the KMS decrypted it
+  const v = [{ kind: 'day' as const, day: 1, seat: 6, extra: true, tx: '' }, { kind: 'night' as const, day: 1, seat: 0, extra: false, tx: '' }, { kind: 'day' as const, day: 2, seat: 3, extra: true, tx: '' }]
+  assert.ok(checkRoles(roles, 2, v, 'keepers').every(c => c.ok), 'an honest game passes: both Hollow banished, Keepers win')
+  assert.ok(checkRoles(roles, 2, v, 'hollow').some(c => c.ok === false), 'a wrong winner is caught')
+  const lied = [{ ...v[0], extra: false }] // the chain says seat 7 was a Keeper; the roles say Hollow
+  assert.ok(checkRoles(roles, 2, lied, 'hollow').some(c => c.ok === false), 'a false wasHollow is caught')
+  assert.ok(checkRoles(roles, 3, [], 'hollow').some(c => c.ok === false), 'a wrong Hollow count is caught')
+})

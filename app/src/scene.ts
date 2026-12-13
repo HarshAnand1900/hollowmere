@@ -3,7 +3,7 @@
 // Movement is local; only the actions you take at a prop become game moves.
 import {
   T, W, H, FW, COLS, ROWS, ROOMS, ROOM, grid, areaGrid, WALL, LOCKED, VOID, FLOOR, tileAt, doorTiles, doorways, idx, LINKS, FLIGHTS, partners, linkOk,
-  slide, areaAt, floorOf, CURIOS, rectDist, type Curio, linkUnder, flightUnder, hideNear, lineOfSight, HIDES, propDist, findPath, randomPointIn, tableSeat, bedSpot, ALL, chamberRect, chamberDoor, chamberAt, CHAMBERS,
+  slide, solidAt, areaAt, floorOf, CURIOS, rectDist, type Curio, linkUnder, flightUnder, hideNear, lineOfSight, HIDES, propDist, findPath, randomPointIn, tableSeat, bedSpot, ALL, chamberRect, chamberDoor, chamberAt, CHAMBERS,
   type Area, type RoomDef, type Deco, type Access, type Link, type Flight,
 } from './world.ts'
 import type { Room } from './engine.ts'
@@ -106,6 +106,7 @@ export class Scene {
   lightsUp = false
   night = false
   nightWalk = false // you are out of bed after dark
+  carrying = 0 // Hollow, by day: candles in your pocket. The compass and G then lead to the altar, not to tasks
   ghost = false
   storm = false
   temp = 12 // °C on the Rain Loggia, set by the game each day
@@ -121,6 +122,7 @@ export class Scene {
   usable: (r: Area) => boolean = () => false
   near: RoomDef | null = null
   lastLink = -1
+  touch = matchMedia('(pointer: coarse)').matches
   top = 0 // px the HUD covers at the top of the screen
   auto: { x: number; y: number }[] | null = null // click-to-travel: the tiles still to walk
   sawAtNight = new Set<number>()
@@ -2134,6 +2136,13 @@ export class Scene {
       const dx = this.stick.x - this.stick.ox, dy = this.stick.y - this.stick.oy, m = Math.min(50, Math.hypot(dx, dy)) / (Math.hypot(dx, dy) || 1)
       c.fillStyle = '#f2c14e88'; c.beginPath(); c.arc(this.stick.ox + dx * m, this.stick.oy + dy * m, 20, 0, 7); c.fill()
     }
+    if (this.touch && !this.stick && this.w < 860) { // a resting move pad, so a phone player knows to drag
+      const px = this.w - 74, py = this.h - 150
+      c.strokeStyle = '#f2c14e44'; c.lineWidth = 2; c.beginPath(); c.arc(px, py, 44, 0, 7); c.stroke()
+      c.fillStyle = '#f2c14e33'; c.beginPath(); c.arc(px, py, 18, 0, 7); c.fill()
+      c.font = '700 9px Silkscreen, monospace'; c.fillStyle = '#f2c14ebb'; c.textAlign = 'center'; c.fillText('DRAG TO WALK', px, py + 62); c.textAlign = 'start'
+    }
+    if (this.w < 640) { if (this.rideFx) this.drawRide(c, this.rideFx) } else { // phones: no minimap (the M map is a tap away)
     // minimap of this floor
     const fwpx = FW * T, ms = Math.min(170, this.w * 0.3) / fwpx, mw = fwpx * ms, mh = H * ms, mx = this.w - mw - 12, my = this.h - mh - 12
     c.globalAlpha = 0.9
@@ -2146,6 +2155,7 @@ export class Scene {
     c.font = '700 10px Silkscreen, monospace'; c.fillStyle = MINT; c.textAlign = 'start'; c.fillText(FLOOR_LABEL[fl], mx, my - 8)
     this.dots(c, mx - x0 * ms, my, ms, 3, fl)
     if (this.rideFx) this.drawRide(c, this.rideFx)
+    }
     if (this.fade.t > 0) {
       c.globalAlpha = Math.min(1, this.fade.t * 1.6)
       c.fillStyle = '#080a07'; c.fillRect(0, 0, this.w, this.h)
@@ -2165,10 +2175,11 @@ export class Scene {
     let goals: { x: number; y: number; what: string }[]
     if (this.nightWalk) goals = f === 3 ? [{ x: (3 * FW + 42.5) * T, y: 4 * T, what: 'Turret door' }]
       : LINKS.filter(l => l.floor === f && l.kind === 'stair' && !l.dead && partners(l)[0].floor > f).map(l => ({ x: (l.x + 0.5) * T, y: (l.y + 0.5) * T, what: 'Stairs up' }))
-    else goals = [
-      ...ROOMS.filter(r => r.floor === f && !NOT_TASKS.includes(r.id) && !this.used.has(r.id) && this.usable(r.id)).map(r => ({ x: (r.prop.x + r.prop.w / 2) * T, y: (r.prop.y + 1) * T, what: areaAt(me.x, me.y) === r.id ? `Task: ${r.prop.verb}` : r.label })),
-      ...this.pickups.filter(k => k.kind === 'candle' && floorOf(k.x) === f).map(k => ({ x: k.x, y: k.y, what: 'Ritual candle' })),
-    ]
+    else {
+      const gd = this.guidePath() // your next task, along the real way there (stairs included), on any floor
+      goals = gd ? [{ ...this.ahead(gd.path), what: gd.what }] : this.pickups.filter(k => k.kind === 'candle' && floorOf(k.x) === f).map(k => ({ x: k.x, y: k.y, what: 'Ritual candle' }))
+      if (gd && !gd.path.length) return // you're there
+    }
     if (!goals.length) return
     const g = goals.reduce((m, o) => Math.hypot(o.x - me.x, o.y - me.y) < Math.hypot(m.x - me.x, m.y - me.y) ? o : m)
     if (Math.hypot(g.x - me.x, g.y - me.y) < T * 1.5) return // you're there
@@ -2184,6 +2195,47 @@ export class Scene {
     c.font = '700 12px Silkscreen, monospace'
     const tx = s.x + Math.cos(a) * (r + 40), ty = s.y + Math.sin(a) * (r + 30) + 4, label = g.what.toUpperCase(), tw = c.measureText(label).width + 10
     c.fillStyle = '#06120fdd'; c.fillRect(tx - tw / 2, ty - 12, tw, 17); c.fillStyle = '#5ee6c8'; c.fillText(label, tx, ty)
+  }
+
+  private guide: { at: number; path: { x: number; y: number }[]; what: string } | null = null
+  /** Where a task is done: the floor tile in front of its station (or the middle of the room). */
+  taskSpot(id: string) {
+    const r = ROOMS.find(q => q.id === id)!, x = (r.prop.x + r.prop.w / 2) * T, y = (r.prop.y + r.prop.h + 0.5) * T
+    return !solidAt(x, y, this.access) ? { x, y } : randomPointIn(r.id as Area, () => 0.5)
+  }
+  /** The shortest walk to any task you still have, recomputed twice a second. */
+  guidePath() {
+    if (this.guide && this.t - this.guide.at < 0.5) return this.guide.path.length || this.guide.what ? this.guide : null
+    const me = this.me
+    let best: { path: { x: number; y: number }[]; what: string } | null = null
+    if (this.carrying) { // a pocketed candle only counts once it burns on the altar, so that comes first
+      const sp = this.taskSpot('turret'), here = areaAt(me.x, me.y) === 'turret'
+      const path = here ? [] : findPath(me.x, me.y, sp.x, sp.y, this.access)
+      if (here || path.length) best = { path, what: here ? 'Light them: E at the altar' : `Altar · ${this.carrying} candle${this.carrying > 1 ? 's' : ''}` }
+    }
+    if (!best) for (const r of ROOMS) {
+      if (NOT_TASKS.includes(r.id) || this.used.has(r.id) || !this.usable(r.id)) continue
+      const sp = this.taskSpot(r.id), here = areaAt(me.x, me.y) === r.id && propDist(r, me.x, me.y) < USE_DIST
+      const path = here ? [] : findPath(me.x, me.y, sp.x, sp.y, this.access)
+      if (!here && !path.length) continue
+      if (!best || path.length < best.path.length) best = { path, what: here || areaAt(me.x, me.y) === r.id ? `Task: ${r.prop.verb}` : r.floor === this.floor ? r.label : `${r.label} · ${FLOOR_LABEL[r.floor]}` }
+    }
+    this.guide = { at: this.t, path: best?.path ?? [], what: best?.what ?? '' }
+    return best
+  }
+  /** A point a few steps along a path, or the stair/door you must take first. */
+  private ahead(p: { x: number; y: number }[]) {
+    let q = { x: this.me.x, y: this.me.y }
+    for (const w of p.slice(0, 5)) { if (Math.hypot(w.x - q.x, w.y - q.y) > T * 2.5) return q; q = w }
+    return q
+  }
+  /** G, or a tap on a task: walk to your nearest task (or to that one). */
+  walkToTask(id?: string) {
+    if (id) { const sp = this.taskSpot(id); return this.goTo(sp.x, sp.y) }
+    this.guide = null
+    const gd = this.guidePath()
+    if (gd?.path.length) this.auto = [...gd.path]
+    return !!gd?.path.length
   }
 
   private bubble(c: CanvasRenderingContext2D, x: number, y: number, text: string, col: string) {

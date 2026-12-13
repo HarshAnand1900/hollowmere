@@ -46,8 +46,22 @@ let taskList: Room[] = [] // today's task list (your torches' worth of rooms); t
 let sealedOn = true, sealedT: Sealed | null = null, sealedTruth: boolean[] | null = null
 const sealedLog: string[] = []
 /** The sealed game's paper trail, for the Chronicle: each proof's transaction, and each night's moves as sent. */
-const proofTx = new Map<string, string>(), nightsSent = new Map<number, Record<number, NightMove>>()
+const proofTx = new Map<string, string>(), proofs = new Map<string, 'sealing' | 'ok' | 'fail'>(), nightsSent = new Map<number, Record<number, NightMove>>()
 const explorer = () => chainMeta?.network === 'sepolia' ? 'https://eth-sepolia.blockscout.com' : null
+/** A verdict shown before the chain has proven it is greyed and stamped "waiting for proof"; it flips in place when
+ *  the KMS proof lands (outside the sheet's HTML, so the reveal doesn't replay). */
+function stampProofs() {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-proof]')) {
+    const k = el.dataset.proof!, st = proofs.get(k), s = el.querySelector('.pstamp')
+    el.classList.toggle('unproven', st === 'sealing')
+    if (!s) continue
+    const what = k === 'roles' ? 'every role' : k[0] === 'd' ? 'the slates' : 'the night'
+    s.className = `pstamp ${st ?? ''}`
+    s.innerHTML = st === 'sealing' ? `${ico('seal', 16)} The castle’s count. Waiting for the contract to prove ${what} with Zama’s KMS (a few minutes on Sepolia)…`
+      : st === 'ok' ? `${ico('seal', 16)} <b>PROVEN ✓</b> The contract decrypted ${what} on chain and it matches.${txLink(k)}`
+      : st === 'fail' ? `${ico('seal', 16)} Not proven: the chain didn’t confirm this one.` : ''
+  }
+}
 const txLink = (k: string) => { const h = proofTx.get(k), x = explorer(); return h && x ? ` <a class="gold" href="${x}/tx/${h}" target="_blank" rel="noopener">proof ↗</a>` : '' }
 /** A chain error in words a player reads; the raw one goes to the console. */
 const plainErr = (e: unknown) => { const m = (e as Error)?.message ?? String(e); console.warn(e); return /^[\w ,.'’()-]{1,90}$/.test(m) ? m : 'the chain didn’t answer' }
@@ -83,6 +97,8 @@ const sealTrack = (what: 'slates' | 'night') => { sealing = { what, done: [], t0
 type Mp = { code: string; host: boolean; seat: number; net: Net; peers: Map<string, number>; hostId?: string }
 let mp: Mp | null = null
 /** Who plays tonight: alone with bots, hosting friends, or joining a friend's room. */
+const verifyId = new URLSearchParams(location.search).get('verify') // ?verify=<gameId>: the public check page, over the castle
+if (verifyId && /^\d+$/.test(verifyId)) void import('./verify.ts').then(m => m.showVerify(Number(verifyId)))
 let party: 'solo' | 'host' | 'join' = 'solo', partyCode = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? ''
 const friendAddr = new Map<number, string>() // host: each friend's seat -> their wallet address (their key stays in their tab)
 let rolesIn: (() => void) | null = null // host: wakes when a friend's decrypted letter arrives
@@ -214,7 +230,7 @@ function watch() {
   if (g.phase !== 'table') { talk(false); speaking.clear() }
   if (g.phase === 'table') { if (mp && g.humans.length > 1 && !talkReady()) void talkOpen(mp.net).catch(() => toast('No microphone: you can still type at the table.')); return tableVisuals() }
   if ((g.phase === 'night' || (g.phase === 'end' && was.endsWith('table'))) && sheet?.k !== 'reveal') { sheet = { k: 'reveal', out: g.log.banished !== null ? g.players[g.log.banished] : null }; sync() }
-  if (g.phase === 'end' && sealedT && !sealedTruth && !chronicling) { chronicling = true; const t = sealedT; void chainQ.then(() => sealedChronicle(t)).then(r => { sealedTruth = r; render() }, () => { chronicling = false }) } // after the chain catches up
+  if (g.phase === 'end' && sealedT && !sealedTruth && !chronicling) { chronicling = true; proofs.set('roles', 'sealing'); const t = sealedT; void chainQ.then(() => sealedChronicle(t)).then(r => { sealedTruth = r; proofs.set('roles', r.every((h, i) => h === g.players[i].traitor) ? 'ok' : 'fail'); render() }, () => { chronicling = false }) } // after the chain catches up
   if (g.phase === 'breakfast' || (g.phase === 'end' && was.endsWith('night'))) return toBreakfast()
   render()
 }
@@ -569,6 +585,7 @@ scene.onKey = k => {
   if (k === 'm' || (k === 'escape' && !$('mapView').hidden)) toggleMap()
   if (k === 'n') act('book', 0)
   if (k === 't') act('tasksFold', 0)
+  if (k === 'g' && g.phase === 'explore' && !scene.paused) toast(scene.walkToTask() ? 'Walking to your nearest task. Move to stop.' : 'No task left you can reach right now.')
   if (k === 'b') barDoor()
   if (k === 'f') flood()
 }
@@ -1143,6 +1160,7 @@ function nightDone(ok: boolean) {
 }
 function toBreakfast() {
   hideToast()
+  if ($('use').textContent?.includes('Sleep')) $('use').hidden = true // the bed button belongs to the night only
   sync()
   scene.gather()
   Object.assign(scene, { night: false, lightsUp: true, nightWalk: false })
@@ -1161,7 +1179,7 @@ async function enterSealed() {
   pre = null
   sealing = { what: 'table', done: [], t0: Date.now(), notes }; startTour(); render()
   try {
-    wardRelic = false; proof = null; dayProof = chainQ = Promise.resolve(); chronicling = false; proofTx.clear(); nightsSent.clear()
+    wardRelic = false; proof = null; dayProof = chainQ = Promise.resolve(); chronicling = false; proofTx.clear(); proofs.clear(); nightsSent.clear()
     const friends = new Map([...friendAddr].filter(([s]) => g.humans.includes(s)))
     if (mp?.host && friends.size < g.humans.length - 1) throw new Error('a friend’s wallet hasn’t arrived yet')
     const open = () => openSealed(g.seats, g.hollowCount, g.candleNeed, n => notes.push(n), playMode === 'own' ? ownSigner ?? undefined : undefined, friends)
@@ -1209,14 +1227,14 @@ function slateGo(target: number | null) {
   for (const h of g.humans) delete moves[h] // friends send their own
   const out = run('vote', target) as Player | null | undefined, day = g.day
   const want = () => out !== undefined ? (out ? out.id : null) : g.log.banished // with friends the castle's count may land after yours
-  proof = { day, state: 'sealing' }
+  proof = { day, state: 'sealing' }; proofs.set(`d${day}`, 'sealing')
   dayProof = chainQ.then(() => sealedDay(t, mine, moves)).then(r => {
     if (t !== sealedT) return
-    if (r.banished !== want()) { proof = { day, state: 'fail' }; sheet = { k: 'halt', why: `The contract banished ${r.banished === null ? 'nobody' : g.players[r.banished].name}, but the castle counted ${out ? out.name : 'nobody'}.` }; return render() }
-    proof = { day, state: 'ok' }; if (r.tx) proofTx.set(`d${day}`, r.tx)
+    if (r.banished !== want()) { proof = { day, state: 'fail' }; proofs.set(`d${day}`, 'fail'); sheet = { k: 'halt', why: `The contract banished ${r.banished === null ? 'nobody' : g.players[r.banished].name}, but the castle counted ${out ? out.name : 'nobody'}.` }; return render() }
+    proof = { day, state: 'ok' }; proofs.set(`d${day}`, 'ok'); if (r.tx) proofTx.set(`d${day}`, r.tx)
     sealedLog.push(`Day ${day}: the contract counted every slate under encryption, and Zama’s KMS proved the same verdict the castle showed.`)
     render()
-  }, e => { if (t !== sealedT) return; proof = { day, state: 'fail' }; (console.warn(e), toast('The chain didn’t confirm this one. The game goes on; the seal chip shows it unproven.')); render() })
+  }, e => { if (t !== sealedT) return; proof = { day, state: 'fail' }; proofs.set(`d${day}`, 'fail'); (console.warn(e), toast('The chain didn’t confirm this one. The game goes on; the seal chip shows it unproven.')); render() })
   chainQ = dayProof
   slated(out)
 }
@@ -1242,14 +1260,14 @@ function instantNight(t: Sealed, full: Record<number, NightMove>, mine: NightMov
       else wards.delete(e)
     }
     g.chainNight = guess; nightsSent.set(day, full)
-    proof = { day, state: 'sealing', night: true }
+    proof = { day, state: 'sealing', night: true }; proofs.set(`n${day}`, 'sealing')
     const p = chainQ.then(() => sealedNight(t, mine, moves)).then(r => {
       if (t !== sealedT) return
-      if (r.victim !== guess.victim || r.held !== guess.held) { proof = { day, state: 'fail', night: true }; sheet = { k: 'halt', why: `The contract’s night (${r.victim === null ? (r.held ? 'the door held' : 'nobody died') : `${g.players[r.victim].name} died`}) differs from what the castle showed.` }; return render() }
-      proof = { day, state: 'ok', night: true }; if (r.tx) proofTx.set(`n${day}`, r.tx)
+      if (r.victim !== guess.victim || r.held !== guess.held) { proof = { day, state: 'fail', night: true }; proofs.set(`n${day}`, 'fail'); sheet = { k: 'halt', why: `The contract’s night (${r.victim === null ? (r.held ? 'the door held' : 'nobody died') : `${g.players[r.victim].name} died`}) differs from what the castle showed.` }; return render() }
+      proof = { day, state: 'ok', night: true }; proofs.set(`n${day}`, 'ok'); if (r.tx) proofTx.set(`n${day}`, r.tx)
       sealedLog.push(`Night ${day}: the contract weighed the blade, the candles, the vigils and the Wards under encryption, and Zama’s KMS proved the same verdict the castle showed.`)
       render()
-    }, e => { if (t !== sealedT) return; proof = { day, state: 'fail', night: true }; (console.warn(e), toast('The chain didn’t confirm this one. The game goes on; the seal chip shows it unproven.')); render() })
+    }, e => { if (t !== sealedT) return; proof = { day, state: 'fail', night: true }; proofs.set(`n${day}`, 'fail'); (console.warn(e), toast('The chain didn’t confirm this one. The game goes on; the seal chip shows it unproven.')); render() })
     chainQ = p
     chainDawn(t) // tomorrow's bot searches go on chain right behind the night
     busy = false
@@ -1332,6 +1350,7 @@ function act(a: string, id: number) {
       if (sheet?.k === 'title') sheet.panel = 'mode'
       else if (sheet?.k === 'murmurs' && sheet.askWho !== null) { sheet.mode = TABLE_MODES[id]; return act('speak', sheet.askWho) }
       break
+    case 'walkTask': { const r = taskList[id]; if (g.phase === 'explore' && !scene.paused && r && !g.searched(r)) toast(scene.walkToTask(r) ? `Walking to the ${ROOM_NAME[r]}. Move to stop.` : 'No way there right now.'); return }
     case 'tasksFold': tasksOpen = !tasksOpen; $('hint').innerHTML = hint(); $('tasksBtn').classList.toggle('on', tasksOpen); return
     case 'helpFold': helpOpen = !helpOpen; $('hint').innerHTML = hint(); return
     case 'tourskip': tourSkipped = true; if (tourGate) { tourGate(); tourGate = null } break
@@ -1366,10 +1385,10 @@ function act(a: string, id: number) {
       toast(`${g.players[id].name} is ${run('lantern', id) ? 'HOLLOW' : 'a Keeper'}. Written in your notebook.`)
       break
     case 'alibi': if (sheet?.k === 'murmurs') {
-      const al = myAlibi(sheet), rooms = al.map(r => (r || null) as Room | null), told = rooms.map((r, b) => r && `${ROOM[r].label.replace(/^The /, '')} at bell ${b + 1}`).filter(Boolean)
+      const al = myAlibi(sheet), rooms = al.map(r => (r && r !== 'hall' ? r : null) as Room | null), told = al.map((r, b) => r && `${r === 'hall' ? 'Great Hall or the corridors' : ROOM[r as Room].label.replace(/^The /, '')} at bell ${b + 1}`).filter(Boolean) // the hall has no ledger: it can be said, never checked
       sheet.said.push({ who: g.seat, text: `You: ${told.length ? `I was in the ${told.join(', the ')}.` : 'I’d rather not say where I was.'}` }, ...run('giveAlibi', rooms))
     } break
-    case 'lie': if (sheet?.k === 'murmurs' && sheet.askWho !== null) { const t = sheet.askWho; sheet.said.push({ who: g.seat, text: `You lay today’s ledgers on the table: ${g.players[t].name} was not in the ${ROOM[g.lies().get(t)!].label.replace(/^The /, '')} when they say.` }, ...run('catchLie', t)) } break
+    case 'lie': if (sheet?.k === 'murmurs' && sheet.askWho !== null) { const t = sheet.askWho; sheet.said.push({ who: g.seat, text: `You call it out: ${g.players[t].name} was not in the ${ROOM[g.lies().get(t)!].label.replace(/^The /, '')} when they say. The ledgers and your own eyes agree.` }, ...run('catchLie', t)) } break
     case 'speak': if (sheet?.k === 'murmurs' && sheet.mode) {
       const t = g.players[id].name, clue = g.findings.find(f => f.names?.includes(id))
       sheet.said.push({ who: g.seat, text: sheet.mode === 'defend' ? `You: “I trust ${t}. Leave them alone.”`
@@ -1435,7 +1454,7 @@ function act(a: string, id: number) {
 // your alibi picks survive re-renders of the table
 $('sheet').addEventListener('change', e => { const el = e.target as HTMLSelectElement; if (sheet?.k === 'murmurs' && el.dataset.bell) { sheet.myAl = myAlibi(sheet); sheet.myAl[Number(el.dataset.bell)] = el.value } })
 /** Your alibi so far: what you picked, else where you really were at each bell. */
-function myAlibi(s: { myAl?: string[] }) { return [0, 1, 2, 3].map(b => s.myAl?.[b] ?? g.log.mine[g.seat]?.[b]?.[0] ?? '') }
+function myAlibi(s: { myAl?: string[] }) { return [0, 1, 2, 3].map(b => s.myAl?.[b] ?? g.log.mine[g.seat]?.[b]?.find(r => r !== 'wing') ?? (b <= g.bell ? 'hall' : '')) } // no ledger room that bell: you were in the hall, the wing or a corridor
 for (const id of ['sheet', 'drawer', 'hint']) {
   $(id).addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
@@ -1499,7 +1518,7 @@ function render(force = false) {
     ]),
   ].join('')
   const hudH = (document.querySelector('.hud') as HTMLElement | null)?.offsetHeight ?? 56
-  document.documentElement.style.setProperty('--hudH', `${hudH}px`); scene.top = hudH
+  document.documentElement.style.setProperty('--hudH', `${hudH}px`); scene.top = hudH; scene.carrying = g.you.traitor && g.phase === 'explore' ? g.held : 0
 
   castleBar()
 
@@ -1517,6 +1536,7 @@ function render(force = false) {
   el.dataset.k = html ? (sealing?.what === 'table' ? 'tour' : busy ? '' : sheet?.k ?? g.phase) : ''
   el.classList.toggle('cine', !!html && !['', 'lobby', 'title', 'tour', 'murmurs', 'slate', 'finding', 'missionDone', 'reveal', 'task'].includes(el.dataset.k ?? '')) // story beats: letterbox, no box
   if (force || inner.dataset.html !== html) { inner.innerHTML = html; inner.dataset.html = html; placeTable(); const f = document.getElementById('feed'); if (f) f.scrollTop = f.scrollHeight }
+  stampProofs()
   el.classList.toggle('inside', sealing?.what === 'table' && (tourSkipped || tourIn()))
   if (sealing?.what === 'table' && castleAt && !tourSkipped && !tourIn()) { const stop = TOUR[tourI] as { out: Spot; z: number }, sp = castleAt.spots[stop.out]; el.style.setProperty('--fx', sp.x + '%'); el.style.setProperty('--fy', sp.y + '%'); el.style.setProperty('--fz', String(stop.z)) }
   scene.paused = busy || !!html || !((g.phase === 'explore') || (g.phase === 'night' && (g.needsYourKill() || scene.nightWalk)))
@@ -1606,12 +1626,12 @@ function tasksHTML() {
   const y = g.you, here = scene.me ? areaAt(scene.me.x, scene.me.y) : null, done = taskList.filter(r => g.searched(r)).length
   const head = `<div class="tkhead"><b>${ico('chest', 16)} ${y.traitor ? 'YOUR COVER' : 'YOUR TASKS'}</b><span class="tkn">${done}/${taskList.length}</span><button class="tkfold" data-act="tasksFold" aria-label="Fold the task list">${tasksOpen ? '▾' : '▸'}</button></div>`
   if (!tasksOpen) return `<div class="tkpanel folded">${head}</div>`
-  const rows = taskList.map(r => `<li class="${g.searched(r) ? 'done' : ''} ${r === here ? 'here' : ''}"><span class="tkbox">${g.searched(r) ? '✓' : ''}</span>${ico(ROOM[r].icon, 16)}<b>${ROOM_NAME[r]}</b>${VISUAL.has(r) ? '<i class="tag vis">VISUAL</i>' : ''}${r === here ? '<i class="tag here">HERE</i>' : `<em>${FLOOR_NAME[ROOM_FLOOR[r]]}</em>`}</li>`).join('')
+  const rows = taskList.map((r, i) => `<li class="${g.searched(r) ? 'done' : ''} ${r === here ? 'here' : ''}" data-act="walkTask" data-id="${i}" title="Walk there"><span class="tkbox">${g.searched(r) ? '✓' : ''}</span>${ico(ROOM[r].icon, 16)}<b>${ROOM_NAME[r]}</b>${VISUAL.has(r) ? '<i class="tag vis">VISUAL</i>' : ''}${r === here ? '<i class="tag here">HERE</i>' : `<em>${FLOOR_NAME[ROOM_FLOOR[r]]}</em>`}</li>`).join('')
   const goal = y.traitor
-    ? `<div class="tkgoal red"><b>${ico('candle', 16)} ALTAR</b><span class="cpips">${Array.from({ length: g.candleNeed }, (_, i) => `<i class="${i < g.lit ? 'on' : ''}"></i>`).join('')}</span><em>${g.held ? `${g.held} in pocket` : 'Library bookcase → Turret'}</em></div>
+    ? `<div class="tkgoal red"><b>${ico('candle', 16)} ALTAR</b><span class="cpips">${Array.from({ length: g.candleNeed }, (_, i) => `<i class="${i < g.lit ? 'on' : ''}"></i>`).join('')}</span><em>${g.lit >= g.candleNeed ? 'Enough for tonight' : `${g.candleNeed - g.lit} more needed`} · ${g.held ? `<b>${g.held} in pocket</b>: light ${g.held === 1 ? 'it' : 'them'} before dusk (G leads you)` : 'Library bookcase → Turret'}</em></div>
        <p class="tknote">Fake your tasks: stand at each station. Hatches are shortcuts (don’t be seen) · <b>B</b> bars a door ${BAR_SECS}s · <b>F</b> floods the castle (day 2+, once a day).</p>`
     : `<div class="tkgoal"><b>${ico('candle', 16)} RED CANDLES</b><em>Take every one you find. The Hollow need ${g.candleNeed}.</em></div>`
-  const help = helpOpen ? `<div class="tkhelp"><p><b>MOVE</b> WASD or drag · <b>SHIFT</b> sprint · <b>E</b> use · <b>M</b> map · <b>N</b> notes · <b>T</b> tasks</p>
+  const help = helpOpen ? `<div class="tkhelp"><p><b>MOVE</b> WASD or drag · <b>SHIFT</b> sprint · <b>E</b> use · <b>M</b> map · <b>N</b> notes · <b>T</b> tasks · <b>G</b> walk to the next task (or tap a task)</p>
       <p><b>WAYS UP</b> The Great Stair joins all four floors (left arm up, right arm down). Servants’ Stair: Wine Cellar ↔ Kitchen ↔ Linen Room ↔ garret. Tower spiral · Well ladder to the tunnels · cage lift beside the Great Stair.</p></div>` : ''
   return `<div class="tkpanel${y.traitor ? ' hollow' : ''}">${head}<ul class="tklist">${rows}</ul>${goal}${help}<button class="tkhelpbtn" data-act="helpFold">${helpOpen ? '▾ HIDE HELP' : '? CONTROLS & STAIRS'}</button></div>`
 }
@@ -1628,7 +1648,7 @@ function hint(): string {
 
 /** Beat three: the discovery card. A rarity frame, the object large on turning rays, and a wax seal when it is yours alone. */
 function findingCard(f: Finding) {
-  const r = rarity(f), sealed = f.fx === 'clue' || f.fx === 'item' || f.fx === 'shield'
+  const r = rarity(f), lore = f.room.startsWith('Diary page'), sealed = !lore && (f.fx === 'clue' || f.fx === 'item' || f.fx === 'shield') // a diary page is lore, not a secret
   const title = (f as Finding & { obj?: string }).obj ?? findTitle(f)
   return `<div class="reward discovery fx-${f.fx} r-${r}">
     <div class="dhead">${label(`DISCOVERY · ${esc(f.room.toUpperCase())}`)}<span class="rarity">${r.toUpperCase()}</span></div>
@@ -1637,7 +1657,7 @@ function findingCard(f: Finding) {
     ${f.fx === 'coins' && f.n ? `<div class="big-num">+${f.n}</div>` : ''}
     <div class="dlines paper">${f.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>
     ${f.names?.length ? `<div class="namechips">${[...new Set(f.names)].map(i => `<span class="nchip">${token(g.players[i], 'sm')}<b>${esc(g.players[i].name)}</b></span>`).join('')}</div>` : ''}
-    ${sealed ? `<p class="muted small">${ico('seal', 16)} Sealed: only you can read this. Kept in your journal.</p>` : ''}
+    ${sealed ? `<p class="muted small">${ico('seal', 16)} Private: only you found this. Kept in your journal.</p>` : lore ? '<p class="muted small">Lord Aldren’s diary, torn into seven pages. Kept in your journal.</p>' : ''}
     <button class="btn" data-act="close">KEEP EXPLORING</button></div>`
 }
 
@@ -1912,6 +1932,7 @@ function titleHTML(panel: 'party' | 'mode' | 'guest' | 'setup' | 'room' | null) 
     ['THE SLATE', 'Five chalked Wren. Wren was banished.'], ['THE TRUTH', 'Wren was a Keeper. Lena was Hollow all along.']]
   return `<div class="titlescr">
     <header class="tbar"><b class="tlogo">${ico('candle', 16)} HOLLOWMERE</b><nav><button data-act="tgo" data-id="0">HOW IT WORKS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button></nav></header>
+    <p class="phonenote">Best on a computer. On a phone: drag to walk, tap to act, tap a room on the map to go there.</p>
     <section class="thero">
       <div class="tmenu">${panel === 'setup' ? setupHTML() : panel === 'mode' ? modeHTML() : panel === 'guest' ? guestHTML() : panel === 'party' ? partyHTML() : panel === 'room' ? roomHTML() : hero}</div>
       ${tableHTML()}
@@ -2071,7 +2092,7 @@ function sheetHTML(): string {
           if (said) return `<div class="myal done"><b>${ico('bell', 16)} YOUR ALIBI</b>${said.length ? said.map(x => `<span class="${real[x.bell]?.includes(x.room) ? '' : 'fib'}">${ico('bell', 16)}<i>${x.bell + 1}</i>${room(x.room)}</span>`).join('') : '<span>you kept quiet</span>'}</div>`
           const pick = myAlibi(s), opts = g.alibiRooms()
           return `<div class="myal"><b title="Each day has 4 bells (time slots). Say where you were at each. It's free. Lie if you must: anyone who was in that room, or saw you elsewhere, may call it out.">${ico('bell', 16)} YOUR ALIBI</b>
-            ${pick.map((v, b) => `<label><i>${b + 1}</i><select data-bell="${b}"><option value="">say nothing</option>${opts.map(r => `<option value="${r}" ${r === v ? 'selected' : ''}>${room(r)}${real[b]?.includes(r) ? ' ✓' : ''}</option>`).join('')}</select></label>`).join('')}
+            ${pick.map((v, b) => `<label><i>${b + 1}</i><select data-bell="${b}"><option value="">say nothing</option><option value="hall" ${v === 'hall' ? 'selected' : ''}>Great Hall, Guest Wing or corridors${(real[b] ?? []).every(r => r === 'wing') && b <= g.bell ? ' ✓' : ''}</option>${opts.map(r => `<option value="${r}" ${r === v ? 'selected' : ''}>${room(r)}${real[b]?.includes(r) ? ' ✓' : ''}</option>`).join('')}</select></label>`).join('')}
             <button class="btn small" data-act="alibi">GIVE ALIBI</button><small>✓ = where you really were</small></div>`
         })() : ''}
         ${turn ? `<div class="movebar">${sel === null ? '<p class="muted">Click a guest at the table. Their alibi shows which bell they were where: check it against the ledgers you read today.</p>' : `
@@ -2132,7 +2153,7 @@ function sheetHTML(): string {
         : y.traitor ? 'You slip back into your chamber before the castle stirs. The altar candles burn on without blood. Nobody screams.'
         : g.nightChoice.kind === 'sleep' ? (g.nightNote.some(l => l.startsWith('You heard footsteps')) ? 'You lie awake listening. Footsteps pass your door in the dark, pause, and move on. Nobody screams.' : 'You lie awake listening. Not a sound all night. Nobody screams.')
         : 'The castle creaks and settles. The candles on the stair burn down. Nobody screams.'
-      return `${label(`NIGHT · DAY ${g.day}`)}<h2 class="${dead ? 'red' : ''}">${title}</h2><p>${body}</p><button class="btn" data-act="dawn">DAWN</button>`
+      return `${label(`NIGHT · DAY ${g.day}`)}<div data-proof="n${g.day}"><h2 class="${dead ? 'red' : ''}">${title}</h2><p>${body}</p><p class="pstamp"></p></div><button class="btn" data-act="dawn">DAWN</button>`
     }
     case 'vial':
       return `${label('THE DINING HALL')}<h2 class="red">Whose cup?</h2><p class="muted">The vial goes by one guest’s place. If tonight’s ritual kills nobody, they drink it at breakfast. The Kitchen will show a vial missing.</p>
@@ -2205,7 +2226,8 @@ function sheetHTML(): string {
         <p class="muted">Every guest got one. The chain cannot tell which letters are blank.</p>`
       return y.traitor
         ? `${label('YOUR LETTER')}<div class="reward trap"><div class="burst">${ico('dagger', 64)}</div><h2 class="red">Your page bleeds red</h2><p>You are <b class="red">HOLLOW</b>. The castle belongs to you already. Make the Keepers doubt each other.</p><p>${g.knownPartners().length ? `There are <b class="red">${g.hollowCount}</b> of you. Your letter names the others: ${partnerLine()}. Tonight the Hollow meet at the Turret altar.` : g.partners().length ? `There are <b class="red">${g.hollowCount}</b> of you, and the letter names nobody. You are the <b class="red">${esc(g.sigil.get(g.seat) ?? '')}</b>. Tonight the Hollow meet, hooded, at the Turret altar.` : 'You walk alone.'}</p>
-           <p class="muted">By day, carry red ritual candles to the Turret (your way in: the red-glowing bookcase in the Library). With ${g.candleNeed} lit you kill at night. Botch room tasks, forge letters, poison a cup.</p>
+           <ol class="hjob"><li><b>Take red candles</b> you find around the castle (Keepers snuff them).</li><li><b>Light them on the Turret altar the same day</b>: in by the red-glowing bookcase in the Library. A pocketed candle burns out at dusk. While you carry one, the compass and <b>G</b> lead to the altar.</li><li><b>${g.candleNeed} lit</b> = a kill tonight.${g.conclave ? ' Night 1 is only a meeting.' : ''} Never chalk your partner; blend in at the table.</li></ol>
+           <p class="muted">Also: fake or botch room tasks, forge letters.</p>
            ${guest() ? '<button class="btn" disabled>THE HOST BEGINS DAY 1</button>' : '<button class="btn" data-act="day1">BEGIN DAY 1</button>'}</div>`
         : `${label('YOUR LETTER')}<div class="reward"><div class="burst">${ico('letter', 64)}</div><h2>The page is blank</h2><p>You are a <b class="gold">KEEPER</b>. The castle still has a chance. Find the Hollow.</p>
            <p>${g.hollowCount === 1 ? 'One of the Hollow walks' : `${['', 'One', 'Two', 'Three', 'Four'][g.hollowCount]} Hollow walk`} among the guests. They need ${g.candleNeed} red ritual candle${g.candleNeed === 1 ? '' : 's'} to kill each night: take every one you find. Do your tasks to fill the castle’s bar, accuse with evidence, and banish them.</p>
@@ -2227,18 +2249,17 @@ function sheetHTML(): string {
       const won = (g.winner === 'hollow') === y.traitor
       if (chronicle) return `${label('THE CHRONICLE')}<h2>Every sealed thing, decrypted</h2><p class="muted">Each guest’s rooms and sealed slate, day by day. Red names were Hollow.</p>
         <div class="chron">${g.logs.map(l => `<h3>DAY ${l.day}${l.mission ? ` · ${esc(l.mission.name)}: ${l.mission.saboteurs} saboteur${l.mission.saboteurs === 1 ? '' : 's'}` : ''}${txLink(`d${l.day}`)}</h3>
-          ${g.players.filter(p => l.visits[p.id].length || l.votes[p.id] !== null || l.banished === p.id || l.murdered === p.id).map(p => {
+          ${g.players.filter(p => l.visits[p.id].length || (g.humans.includes(p.id) && l.mine[p.id]?.some(b => b.length)) || l.votes[p.id] !== null || l.banished === p.id || l.murdered === p.id).map(p => {
             const v = l.votes[p.id], fate = l.banished === p.id ? ' <b class="red">· banished</b>' : l.murdered === p.id ? ` <b class="red">· ${p.out?.how}</b>` : ''
             return `<div class="crow">${token(p, p.traitor ? 'traitor xs' : 'xs')}<b class="${p.traitor ? 'red' : ''}">${esc(p.isYou ? 'You' : p.name)}</b>
-              <span>${l.visits[p.id].map(r => esc(ROOM_NAME[r])).join(', ') || 'stayed in the hall'}${v !== null ? ` · voted <b>${esc(g.players[v].isYou ? 'you' : g.players[v].name)}</b>` : l.day < g.day || g.phase === 'end' ? ' · blank slate' : ''}${fate}</span></div>`
+              <span>${(g.humans.includes(p.id) && l.mine[p.id]?.length ? [...new Set(l.mine[p.id].flat())] : l.visits[p.id]).map(r => esc(ROOM_NAME[r])).join(', ') || 'stayed in the hall'}${v !== null ? ` · voted <b>${esc(g.players[v].isYou ? 'you' : g.players[v].name)}</b>` : l.day < g.day || g.phase === 'end' ? ' · blank slate' : ''}${fate}</span></div>`
           }).join('')}${nightRow(l.day)}`).join('')}</div>
-        ${sealedT && explorer() && chainMeta?.hollowmere ? `<p class="muted small">Game #${sealedT.id} on the <a class="gold" href="${explorer()}/address/${chainMeta.hollowmere}" target="_blank" rel="noopener">Hollowmere contract ↗</a> (source verified). Every proof link is the transaction that handed Zama’s KMS proof to it.</p>` : ''}
+        ${sealedT && explorer() && chainMeta?.hollowmere ? `<p class="muted small">Game #${sealedT.id} on the <a class="gold" href="${explorer()}/address/${chainMeta.hollowmere}" target="_blank" rel="noopener">Hollowmere contract ↗</a> (source verified). Every proof link is the transaction that handed Zama’s KMS proof to it. <a class="gold" href="/?verify=${sealedT.id}" target="_blank" rel="noopener">Verify this game ↗</a> (anyone, no wallet).</p>` : ''}
         <div class="row"><button class="btn ghost" data-act="chronicle">BACK</button><button class="btn" data-act="again">PLAY AGAIN</button></div>`
       return `${label(`THE END · DAY ${g.day}`)}<div class="reward ${g.winner === 'hollow' ? 'trap' : 'coins'}"><div class="burst">${ico(g.winner === 'hollow' ? 'dagger' : 'chest', 64)}</div>
         <h2 class="${g.winner === 'hollow' ? 'red' : 'gold'}">${g.winner === 'keepers' ? 'Keepers win' : 'The Hollow claim the castle'}</h2>
         <p>You were ${roleOf(y)}. ${won ? `You won. Your share of the Hoard: <b class="gold">${g.share()}</b> coins.` : 'You lost.'}</p></div>
-        <div class="reveal-all">${g.players.map((p, i) => `<div style="animation-delay:${i * 0.15}s">${token(p, p.traitor ? 'traitor' : '')}<small>${esc(p.isYou ? 'YOU' : p.name.toUpperCase())}</small>${roleOf(p)}</div>`).join('')}</div>
-        ${sealedT ? `<p class="sealproof">${ico('seal', 16)} ${sealedTruth ? `Every role above was publicly decrypted from the Hollowmere contract (game #${sealedT.id}) with a KMS proof: ${sealedTruth.every((h, i) => h === g.players[i].traitor) ? '<b class="gold">all match ✓</b>' : '<b class="red">mismatch</b>'}` : 'Reading every role back from the contract…'}</p>` : ''}
+        <div data-proof="roles"><p class="pstamp"></p><div class="reveal-all">${g.players.map((p, i) => `<div style="animation-delay:${i * 0.15}s">${token(p, p.traitor ? 'traitor' : '')}<small>${esc(p.isYou ? 'YOU' : p.name.toUpperCase())}</small>${roleOf(p)}</div>`).join('')}</div></div>
         <button class="btn" data-act="chronicle">OPEN THE CHRONICLE</button>`
     }
   }
@@ -2269,13 +2290,13 @@ function revealHTML(out: Player | null) {
       const v = log.votes[p.id]
       return `<div class="slate" style="animation-delay:${i * 0.35}s"><div class="front">${ico('slate', 24)}</div><div class="back">${v === null ? '—' : initials(g.players[v])}</div></div>`
     }).join('')}</div>
-    <div class="bars late" style="animation-delay:${n * 0.35}s">${rows.map(([k, c]) => `<div class="barrow"><span>${k === 'blank' ? 'BLANK' : esc(nm(Number(k)).replace('The ', '').toUpperCase())}</span><i style="width:${c / max * 100}%"></i><b>${c}</b></div>`).join('')}</div>
+    <div data-proof="d${log.day}"><div class="bars late" style="animation-delay:${n * 0.35}s">${rows.map(([k, c]) => `<div class="barrow"><span>${k === 'blank' ? 'BLANK' : esc(nm(Number(k)).replace('The ', '').toUpperCase())}</span><i style="width:${c / max * 100}%"></i><b>${c}</b></div>`).join('')}</div>
     <div class="verdict" style="animation-delay:${n * 0.35 + 0.5}s">
       ${out ? `<div class="flip"><div class="flipin">${token(out, 'xl')}<span class="role ${sealedRoles() && !out.isYou ? '' : out.traitor ? 'red' : 'gold'}">${sealedRoles() && !out.isYou ? 'SEALED' : out.traitor ? 'HOLLOW' : 'KEEPER'}</span></div></div>
         <h2>${out.isYou ? 'You are banished' : `${esc(out.name)} is banished`}</h2><p class="reveal">${sealedRoles() && !out.isYou ? 'The Vault keeps their role sealed until the Chronicle.' : `${out.isYou ? 'You were' : 'They were'} ${roleOf(out)}`}</p>`
         : `<h2>${log.verdict === 'tie' ? 'A tie' : 'No confidence'}</h2><p class="muted">${log.verdict === 'tie' ? 'The slates split evenly. Nobody leaves.' : 'Too many blank slates. Nobody leaves.'}</p>
 `}
-      <p class="muted">Who chalked whom stays sealed until the Chronicle.</p>
+      <p class="muted">Who chalked whom stays sealed until the Chronicle.</p></div><p class="pstamp"></p>
       <button class="btn" data-act="afterBanish">${g.phase === 'end' ? 'SEE THE ENDING' : 'NIGHT FALLS'}</button>
     </div>`
 }

@@ -28,7 +28,7 @@ const the = (r: Room) => ROOM_NAME[r].startsWith('The ') ? ROOM_NAME[r] : 'the '
 export const ROOM_NAME: Record<Room, string> = {
   library: 'Library', gallery: 'Portrait Gallery', chapel: 'Chapel', kitchen: 'Kitchen', dining: 'Dining Room', well: 'Courtyard Well',
   wing: 'Guest Wing', tapestry: 'Tapestry Gallery', music: 'Music Room', study: 'Lord’s Study', armory: 'Armory', bath: 'Rain Loggia', linen: 'Linen Room',
-  wine: 'Wine Cellar', crypt: 'Crypt', vault: 'The Vault', dungeon: 'Dungeon', icehouse: 'Ice House', tunnels: 'Servants’ Tunnels',
+  wine: 'Wine Cellar', crypt: 'Crypt', vault: 'The Vault', dungeon: 'Dungeon', icehouse: 'Ice House', tunnels: 'Smugglers’ Tunnels',
   belltower: 'Bell Tower', clock: 'Clock Room', observatory: 'Observatory', battlements: 'Battlements', rookery: 'Rookery',
 }
 export const openRooms = (day: number, chapter = 0) => SEARCH_ROOMS.filter(r => FLOOR_DAY[ROOM_FLOOR[r]] <= day && !(chapter === 3 && day >= 3 && ROOM_FLOOR[r] === 0))
@@ -96,7 +96,7 @@ export type VoteCost = 'sealed' | 'candle' | 'flood'
 export interface Memory { day: number; kind: 'searched' | 'accused' | 'defended' | 'challenged'; by: number; of: number }
 export const SHIELD_COST = 20, LANTERN_COST = 40, WISH_COST = 5, TORCH_COST = 10, SEAL_COST = 25, FORGE_COST = 15, POISON_COST = 30
 export const TORCHES = 3
-const CANDLES = 6, TAKE = 0.55, SNUFF = 0.25
+const CANDLES = 6, TAKE = 0.55, SNUFF = 0.25, BANDWAGON = 0.5
 const FORECAST: Record<string, string> = { storm: 'a storm, lights out', lockdown: 'a floor sealed', portrait: 'a portrait turns', double: 'two candles will do', null: 'a quiet day', undefined: 'a quiet day' }
 /** Something a guest said about where someone was. `denied` means the named witness said it never happened. */
 export interface Claim { day: number; who: number; about: number; room: Room; witness?: number; denied?: boolean; truth: boolean; bell?: number }
@@ -216,6 +216,13 @@ export class Game {
     return { id: this.players.length, name, color, isYou, traitor: false, alive: true, shield: false, coins: 0, trait: TRAITS[this.players.length] }
   }
   pick<T>(xs: T[]): T { return xs[Math.floor(this.rand() * xs.length)] }
+  /** A line from opts not yet said this game; once all are used, the pool starts over. */
+  rotate(used: Set<number>, opts: string[]) {
+    let free = opts.map((_, i) => i).filter(i => !used.has(i))
+    if (!free.length) { used.clear(); free = opts.map((_, i) => i) }
+    const i = this.pick(free); used.add(i); return opts[i]
+  }
+  vagueUsed = new Set<number>(); backUsed = new Set<number>(); thanksUsed = new Set<number>()
   shuffle<T>(xs: T[]): T[] { return xs.map(x => [this.rand(), x] as const).sort((a, b) => a[0] - b[0]).map(p => p[1]) }
   get you() { return this.players[this.seat] }
   /** The whole game as text (multiplayer: the host sends this to every seat). Roles are in it: the FHE contract is what will hide them. */
@@ -472,6 +479,7 @@ export class Game {
       const goal = this.alive.length * 12, gained = this.log.barGain ?? 0
       this.log.mission = { name: 'the day’s room tasks', gained, saboteurs: 0, progress: gained, goal, contributions: this.alive.length, grade: gained >= goal * 0.6 ? 'good' : 'poor' }
       this.phase = 'explore'
+      this.fareCheck()
       return this.log.mission
     }
     const sab: number[] = []
@@ -499,6 +507,7 @@ export class Game {
     this.hoard += progress
     this.log.mission = { name: this.tallying ? 'the day’s room tasks' : MISSIONS[this.missionIndex], gained: progress, saboteurs: sab.length, progress, goal, contributions: this.alive.length - sab.length, grade }
     this.phase = 'explore'
+    this.fareCheck()
     return this.log.mission
   }
 
@@ -653,6 +662,8 @@ export class Game {
         const prev = this.logs[this.logs.length - 2]
         const ballots = prev ? prev.votes.map((v, i) => [i, v] as const).filter(([i, v]) => v !== null && i !== this.seat) : []
         if (!ballots.length) { L.push('Only ice. Come back after a vote.'); fx = 'nothing'; break }
+        // sealed: slates live encrypted on chain until the Chronicle, so no room may read one (the castle would contradict the seal)
+        if (this.sealed) { coins(6, 12); L.push(`Yesterday’s slates froze in the ice, still sealed. Not even the cold can read a chalk the contract keeps. You chip out a few coins: +${n}.`); break }
         for (const [i, v] of this.shuffle([...ballots]).slice(0, 2)) { names.push(i); L.push(`A frozen slate: ${this.players[i].name} chalked ${v === this.seat ? 'you' : this.players[v!].name}.`) }
         break
       }
@@ -768,6 +779,7 @@ export class Game {
     if (f) this.findings.unshift(f)
     return f
   }
+
 
   lantern(target: number): boolean {
     const y = this.you, t = this.players[target]
@@ -898,7 +910,8 @@ export class Game {
   /** The lies your ledgers can already prove today: guest id -> the room they could not have been in. */
   lies() {
     const out = new Map<number, Room>()
-    for (const c of this.claims) if (c.day === this.day && this.players[c.who].alive && c.who !== this.seat && this.caught(c)) out.set(c.who, c.room)
+    for (const c of this.claims) if (c.day === this.day && this.players[c.who].alive && c.who !== this.seat && this.caught(c)
+      && !(this.you.traitor && this.players[c.who].traitor)) out.set(c.who, c.room) // never hand a Hollow their partner's lie: play-tests chalked their own partner off it
     return out
   }
   /** Lay a proven lie on the table: the strongest move there is. */
@@ -962,6 +975,9 @@ export class Game {
     if (c.bell !== undefined) {
       const b = c.bell, real = l.slots[c.about][b]
       if (real === c.room) return false
+      // what you saw yourself: you stood in that room at that bell, or where they really were, or beside the guest who says they saw it
+      const mine = l.mine[this.seat]?.[b] ?? [], by = l.slots[c.who]?.[b]
+      if (mine.includes(c.room) || (!!real && mine.includes(real)) || (c.who !== c.about && !!by && by !== c.room && mine.includes(by))) return true
       const absent = (readTo[c.room] ?? 0) > b && !l.smudged.includes(`${c.room}:${b}`)
       const seen = !!real && read.includes(real) && (readTo[real] ?? 0) > b && !(l.smudged.includes(`${real}:${b}`) && this.players[c.about].traitor)
       return absent || seen
@@ -1173,9 +1189,9 @@ export class Game {
   }
 
   private speakUp() {
-    const m = this.log.mission, used = new Set<number>()
-    // each kind of vague line is said once a table before anyone repeats it
-    const fresh = (opts: string[]) => { const free = opts.map((_, i) => i).filter(i => !used.has(i)), i = this.pick(free.length ? free : opts.map((_, i) => i)); used.add(i); return opts[i] }
+    const m = this.log.mission
+    // each vague line is said once a game before any guest repeats it (play-tests heard the same line every day)
+    const fresh = (opts: string[]) => this.rotate(this.vagueUsed, opts)
     return this.bots.filter(b => b.id !== this.silenced).map(b => {
       // a hatch sighting outweighs anything else a guest could say
       const h = this.hatches.find(x => x.by === b.id && !x.told && x.day >= this.day - 1 && this.players[x.of].alive)
@@ -1205,6 +1221,12 @@ export class Game {
           `I keep losing track of ${you ? 'you' : T} in the halls. Where do ${you ? 'you' : 'they'} go?`,
           `${T} ${you ? 'answer' : 'answers'} every question a little too fast. Rehearsed, if you ask me.`,
           `I’ll pass for now. If I had to pick, ${you ? 'you' : T}, but I don’t have to pick yet.`,
+          `Every time something goes wrong, ${you ? 'you’re' : T + '’s'} somewhere nearby. Coincidence, maybe.`,
+          `${you ? 'You' : T} agreed with everyone yesterday. Everyone. That’s a strategy, not an opinion.`,
+          `I’m watching ${you ? 'you' : T}. Not accusing. Watching.`,
+          `${you ? 'Your' : T + '’s'} story keeps getting tidier each time ${you ? 'you tell' : 'they tell'} it.`,
+          `If I’m wrong about ${you ? 'you' : T}, I’ll say sorry at breakfast. I don’t think I’m wrong.`,
+          `Small thing, but ${you ? 'you' : T} never once looked at the candles today.`,
         ])
       return { who: b.id, target: t.id, text, strong: !!seen }
     })
@@ -1270,7 +1292,13 @@ export class Game {
       if (b.id === target) {
         this.sus[b.id][this.seat] += kind === 'accuse' ? 1 : -0.5
         const back = this.hunch(b.id) // what its own mind argued today
-        out.push({ who: b.id, text: kind === 'accuse' ? `Me? Seriously? Look at ${back.isYou ? 'yourself' : back.name} before you look at me.` : 'Thanks. Honestly, that means a lot.' })
+        const B = back.isYou ? 'yourself' : back.name
+        out.push({ who: b.id, text: kind === 'accuse' ? this.rotate(this.backUsed, [
+          `Me? Seriously? Look at ${B} before you look at me.`,
+          `That’s it? No ledger, no candle, just my name? Try ${B}.`,
+          `Fine. Chalk me and watch the Hollow laugh. ${cap(B)} is right there.`,
+          `I’ll answer anything you ask. Will ${B}?`,
+        ]) : this.rotate(this.thanksUsed, ['Thanks. Honestly, that means a lot.', 'Thank you. I won’t forget who spoke up.', 'Somebody at this table is thinking. Thank you.']) })
         continue
       }
       if (b.traitor) continue
@@ -1315,6 +1343,21 @@ export class Game {
     return { who: b.id, target: this.botVote(b) }
   }
 
+  /** The bots chalk one after another, after the people. A guest whose own pick trails often joins the name already
+   *  leading, as a real table drifts toward one name (play-tests: 23% of votes were dead ties). Never onto someone it
+   *  trusts, and a Hollow never onto its partner. The rule is unchanged (a tie spares everyone, on chain too). */
+  private botBallots() {
+    const tally = new Map<number, number>(), add = (v: number | null) => { if (v !== null) tally.set(v, (tally.get(v) ?? 0) + 1) }
+    for (const p of this.alive) if (this.isHuman(p.id)) add(this.log.votes[p.id] ?? null)
+    for (const p of this.shuffle(this.alive.filter(q => !this.isHuman(q.id)))) {
+      let v = this.botVote(p)
+      const lead = [...tally].sort((a, b) => b[1] - a[1])[0]
+      if (lead && lead[0] !== p.id && v !== lead[0] && (v === null ? 0 : tally.get(v) ?? 0) < lead[1] && this.rand() < BANDWAGON
+        && (p.traitor ? !this.players[lead[0]].traitor : this.sus[p.id][lead[0]] > 1)) v = lead[0]
+      this.log.votes[p.id] = v
+      add(v)
+    }
+  }
   private botVote(p: Player): number | null {
     const l = this.lean?.[p.id]
     if (l !== undefined && (l === null || this.players[l].alive) && this.rand() < 0.85) return l // the AI mind's choice; still a little human noise
@@ -1349,7 +1392,7 @@ export class Game {
       if (target !== null && (target === this.seat || !this.players[target].alive)) throw new Error('bad vote')
       this.log.votes[this.seat] = target
     }
-    for (const p of this.alive) if (!this.isHuman(p.id)) this.log.votes[p.id] = this.botVote(p)
+    this.botBallots()
     this.sealedBallots = true
     return Object.fromEntries(this.alive.map(p => [p.id, this.log.votes[p.id]])) as Record<number, number | null>
   }
@@ -1367,7 +1410,7 @@ export class Game {
     }
     if (this.humans.some(h => this.players[h].alive && !this.cast.includes(h))) return undefined
     this.cast = []
-    if (!this.sealedBallots) for (const p of this.alive) if (!this.isHuman(p.id)) this.log.votes[p.id] = this.botVote(p)
+    if (!this.sealedBallots) this.botBallots()
     this.sealedBallots = false
     const tally = new Map<number, number>()
     let blanks = 0
@@ -1673,6 +1716,8 @@ export class Game {
   get fare() { return this.seats * 40 }
   /** The shared task bar, as everyone sees it. Full: the Keepers win. */
   get barPct() { return Math.min(100, Math.round(100 * (this.hoard + (this.log?.mission ? 0 : this.log?.barGain ?? 0)) / this.fare)) }
+  /** The fare is paid the moment the Hoard reaches it: the Keepers sail before any vote could hand the Hollow parity. */
+  private fareCheck() { if (this.chapter === 1 && this.hoard >= this.fare) this.checkWin() }
   checkWin(): boolean {
     const t = this.alive.filter(p => p.traitor).length
     const f = this.alive.length - t

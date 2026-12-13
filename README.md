@@ -7,6 +7,7 @@ Every guest gets a sealed letter: Keeper or Hollow. By day you walk the castle, 
 - **Play:** https://16-179-118-232.sslip.io (no wallet needed; the house pays the gas)
 - **Contract (Sepolia):** [`0xA08FaC99927dCB21c34b27905d24A02d48B15128`](https://eth-sepolia.blockscout.com/address/0xA08FaC99927dCB21c34b27905d24A02d48B15128?tab=contract), source verified on [Sourcify](https://repo.sourcify.dev/11155111/0xA08FaC99927dCB21c34b27905d24A02d48B15128) and shown on Blockscout. It's a bytecode match, not a full match: the contract is built without a metadata hash, so there is nothing for a full match to compare
 - **Code:** `chain/contracts/Hollowmere.sol` (the contract), `app/` (the game)
+- **Verify a finished game, no wallet:** [game #37](https://16-179-118-232.sslip.io/?verify=37) · [game #45](https://16-179-118-232.sslip.io/?verify=45). The page reads every verdict's proof transaction from Sepolia, asks Zama's KMS to publicly decrypt the roles, and checks each banishment and the winner against them. Same check in a terminal: `cd app && node --experimental-strip-types tools/verify.ts 45`. Every Chronicle links its own game's page.
 
 ## Would it break if it were public?
 
@@ -72,7 +73,7 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 | Suite | Count | Command |
 |---|---|---|
 | Contract on the mock FHEVM, including HCU budgets | 29 | `cd chain && npx hardhat test` |
-| Game engine and castle world | 27 | `cd app && npm test` |
+| Game engine and castle world | 32 | `cd app && npm test` |
 | End to end against a running chain | 4 | `cd app && npm run test:chain` (needs `npm run chain` and `npm run dev`) |
 
 ## Honest limits

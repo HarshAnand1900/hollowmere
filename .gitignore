@@ -19,6 +19,7 @@ design/*.html
 design/*.wav
 # personal notes, not for the repo
 WIN_PLAYBOOK.md
+JUDGE_REPORT.md
 council-*
 claude-wrapped-*.html
 *.zip
@@ -27,3 +28,5 @@ screenshots/
 app/dist/
 chain/types/
 chain/fhevmTemp/
+.pending/
+playtests/

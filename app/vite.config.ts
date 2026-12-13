@@ -14,10 +14,13 @@ function voice(env: Record<string, string>): Plugin {
     : null
   // Free-tier models in order of preference. Each has its own per-minute and per-day allowance, so when one is out or busy
   // the next answers. Left out: gemini-3.8-flash (16 s a reply) and gemini-3.6-flash (20 a day).
+  // ANTHROPIC_API_KEY set: Claude straight from the Claude API (first choice). The key is read here, on the server, only.
+  const direct = env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }) : null
+  const llm = direct ?? bedrock
   const key = env.GEMINI_API_KEY
   const models = (env.GEMINI_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-4-hydrogen,gemma-4-26b-a4b-it,gemma-4-31b-it').split(',').map(m => m.trim()).filter(Boolean)
   const rest = new Map<string, { until: number; strikes: number }>() // a model that hit its limit or was busy, resting
-  const claudeModel = env.BEDROCK_MODEL || 'anthropic.claude-opus-5-5'
+  const claudeModel = direct ? 'claude-haiku-5-5' : env.BEDROCK_MODEL || 'anthropic.claude-opus-5-5'
   let coolUntil = 0 // after a 429 from the free tier, stay quiet for a minute
   const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max ? v : null
   const isLimit = (e: unknown) => e === 429 || e instanceof Anthropic.RateLimitError
@@ -37,7 +40,7 @@ function voice(env: Record<string, string>): Plugin {
     libT ??= setTimeout(() => { libT = null; writeFileSync(LIB, JSON.stringify(lib, null, 1)) }, 2000)
   }
   const saved = (name: string, line: string) => { const v = lib[name + '|' + line]; return v?.length ? v[Math.floor(Math.random() * v.length)] : null }
-  const ask = (system: string, user: string, ms: number, json = false) => bedrock ? claude(bedrock, system, user, ms) : gemini(key!, system, user, ms, json)
+  const ask = (system: string, user: string, ms: number, json = false) => llm ? claude(llm, system, user, ms) : gemini(key!, system, user, ms, json)
 
   const handler: Connect.NextHandleFunction = async (req, res, next) => {
     if ((req.url !== '/api/voice' && req.url !== '/api/mind') || req.method !== 'POST') return next()
@@ -47,7 +50,7 @@ function voice(env: Record<string, string>): Plugin {
     let b: Record<string, unknown>
     try { b = JSON.parse(raw) } catch { return send(400) }
     if (req.url === '/api/mind') return mind(b, send)
-    const live = (bedrock || key) && Date.now() >= coolUntil
+    const live = (llm || key) && Date.now() >= coolUntil
     const list = (v: unknown, n: number) => Array.isArray(v) ? v.filter(f => str(f, 300)).slice(-n) as string[] : []
     const name = str(b.name, 40), line = str(b.line, 300), must = str(b.must, 40), context = str(b.context, 200) ?? ''
     const diary = list(b.diary, 14), table = list(b.table, 12)
@@ -81,7 +84,7 @@ Reply with only the message itself.`
   // One call per side per table: the AI plays every bot of that side at once (few calls, so the free tier lasts).
   // Keepers and Hollow are separate calls, so the Keepers' mind never sees who the Hollow are.
   async function mind(b: Record<string, unknown>, send: (code: number, body?: object) => void) {
-    if (!(bedrock || key) || Date.now() < coolUntil) return send(204)
+    if (!(llm || key) || Date.now() < coolUntil) return send(204)
     const side = b.side === 'hollow' ? 'hollow' : b.side === 'keeper' ? 'keeper' : null
     const strs = (v: unknown, n: number, max = 300) => Array.isArray(v) ? v.filter(x => str(x, max)).slice(-n) as string[] : []
     const guests = (Array.isArray(b.guests) ? b.guests : []).slice(0, 15).map(g => g as Record<string, unknown>)
@@ -203,8 +206,8 @@ Reply with JSON only, no code fence: {"guests": [{"name": "...", "thought": "pri
     return j.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text ?? '').join('') || null
   }
 
-  async function claude(client: AnthropicBedrockMantle, system: string, user: string, ms: number) {
-    const msg = await client.messages.create({
+  async function claude(client: Anthropic | AnthropicBedrockMantle, system: string, user: string, ms: number) {
+    const msg = await (client as Anthropic).messages.create({ // both clients take the same Messages request
       model: claudeModel, max_tokens: 4096, system,
       output_config: { effort: 'low' }, // a one-line chat message needs little thinking
       messages: [{ role: 'user', content: user }],
