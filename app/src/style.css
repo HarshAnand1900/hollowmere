@@ -293,6 +293,7 @@ button.vcard:hover { box-shadow: 0 0 0 2px #000, inset 0 0 0 2px var(--gold); }
 .phases i.on { background: var(--gold); color: #140e08; }
 /* with the map open, toasts drop to the bottom so they never cover the floor tabs */
 .mapview:not([hidden]) ~ .toast { top: auto; bottom: 24px; }
+.toast.side { top: auto; bottom: 16px; left: auto; right: 16px; max-width: min(360px, 80vw); transform: translate(0, 12px); } .toast.side.show { transform: none; }
 .cgroup { margin: 6px 0 10px; }
 .chead { display: flex; gap: 8px; align-items: center; font-size: .9rem; margin-bottom: 2px; }
 .chead em { color: var(--red, #ff5d6c); font-style: normal; font-size: .8rem; }
@@ -979,7 +980,7 @@ body:has(.hud .stats:not(:empty)) .hud .tabs.small { margin-right: 74px; }
 /* a button that presses itself: it fills like a fuse and shows its seconds */
 [data-auto] { position: relative; overflow: hidden; }
 [data-auto]::after { content: ''; position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--fuse, 0) * 100%); background: currentColor; opacity: .7; transition: width .2s steps(2); pointer-events: none; }
-[data-auto][data-left]::before { content: attr(data-left); position: absolute; top: 2px; right: 4px; font: .5rem var(--px); letter-spacing: .06em; opacity: .75; pointer-events: none; }
+[data-auto][data-left]::before { content: attr(data-left); position: absolute; top: 2px; right: 4px; font: .62rem var(--px); letter-spacing: .06em; opacity: 1; pointer-events: none; }
 
 /* the Round Table: alibi first, then the table and a wide chat side by side */
 .alstage { display: grid; place-items: center; padding: 18px 12px 26px; }
@@ -1240,6 +1241,7 @@ html.calm *, html.calm *::before, html.calm *::after { animation-duration: .01s 
 @keyframes bellswing { 25% { transform: rotate(18deg); } 75% { transform: rotate(-18deg); } }
 #bellChip .pips i.on:last-of-type { animation: glowpulse 1.2s steps(4) 3; }
 html.calm .bellban { animation: none; }
+.bellban.side { top: auto; bottom: 16px; left: auto; right: 16px; transform: none; max-width: min(340px, 80vw); padding: 8px 12px; gap: 10px; } .bellban.side .bbell { width: 40px; height: 40px; } .bellban.side small { display: none; }
 
 /* ===== the Chronicle: a ledger, one card per day ===== */
 #sheet[data-k="end"] .sheet, #sheet.paper:has(.chron) .sheet { width: min(980px, 100%); }
@@ -1304,3 +1306,6 @@ html.calm .tclip, html.calm .tck kbd { animation: none; }
 /* a letter already open, redrawn: no second unfold, no ink fading in again (the buttons keep their glow) */
 #sheet.paper.opened .sheet, #sheet.paper.opened .sheet::before, #sheet.paper.opened .sheet > *, #sheet.paper.opened .burst, #sheet.paper.opened .dframe { animation: none; }
 #sheet.paper.opened .btn:not(.ghost):not(.chalk) { animation: glowpulse 2.4s steps(6) infinite; }
+/* the Séance: light names on its dark tiles, one gold border for a picked guest (play-tests read dark on dark, red mixed with gold) */
+.backdrop[data-k=seance] .vcard { background: #2a1a14; color: #f0e6d2; }
+.backdrop[data-k=seance] .vcard.on { box-shadow: 0 0 0 2px #000, inset 0 0 0 3px var(--gold); }

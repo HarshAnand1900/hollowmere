@@ -51,13 +51,16 @@ const out: string[] = [`# Balance: ${per * SIZES.length} simulated games`, '', '
 let K = 0, T = 0, days = 0, strikes = 0
 const rows: string[] = []
 for (const n of SIZES) {
-  let k = 0, d = 0, st = 0
-  for (let s = 1; s <= per; s++) { const g = play(s, n); if (g.winner === 'keepers') k++; d += g.day; st += g.strikes.filter(x => x.how === 'stabbed' || x.how === 'poisoned').length }
+  let k = 0, d = 0, st = 0, n1 = 0, bar = 0
+  for (let s = 1; s <= per; s++) {
+    const g = play(s, n); if (g.winner === 'keepers') k++; d += g.day; st += g.strikes.filter(x => x.how === 'stabbed' || x.how === 'poisoned').length
+    if (g.logs[0]?.murdered != null) n1++; if (g.winner === 'keepers' && g.barPct >= 100) bar++ // the bar's ending is the one the contract can't check
+  }
   K += k; T += per; days += d; strikes += st
-  rows.push(`| ${n} | ${pct(k, per)} | ${pct(per - k, per)} | ${(d / per).toFixed(1)} | ${(st / per).toFixed(2)} |`)
+  rows.push(`| ${n} | ${pct(k, per)} | ${pct(per - k, per)} | ${(d / per).toFixed(1)} | ${(st / per).toFixed(2)} | ${pct(n1, per)} | ${pct(bar, per)} |`)
 }
 out.push(`**Keepers ${pct(K, T)}, Hollow ${pct(T - K, T)}** over ${T} games; ${(days / T).toFixed(1)} days a game; ${(strikes / T).toFixed(2)} daytime strikes (dagger or poison) a game.`, '',
-  '| Guests | Keepers win | Hollow win | Days | Daytime strikes |', '|---|---|---|---|---|', ...rows, '',
+  '| Guests | Keepers win | Hollow win | Days | Daytime strikes | Night one kills | Ended by the task bar |', '|---|---|---|---|---|---|---|', ...rows, '',
   '## No fixed strategy wins', '', `Your seat locked to one strategy, ${per * SIZES.length} games each across 7 to 15 guests. A strategy that kept winning would be a hole in the rules.`,
   'The scripted seat only chalks and picks a victim: it does no room tasks and builds no alibi, so it trails the reference row. Read the rows against each other, and against the reference.', '',
   '| You are | Your strategy | You win |', '|---|---|---|')

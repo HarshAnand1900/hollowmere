@@ -230,8 +230,10 @@ export class Scene {
     return [...this.actors.values()].filter(a => a.id !== except && !a.hidden && !(a.isYou && this.ghost) && Math.hypot(a.x - x, a.y - y) < SIGHT && lineOfSight(a.x, a.y, x, y)).map(a => a.id)
   }
   private hatchUsed(user: number, from: { x: number; y: number }, to: { x: number; y: number }) {
-    const seen = [...new Set([...this.watchers(from.x, from.y, user), ...this.watchers(to.x, to.y, user)])]
-    if (seen.length) this.onHatch(user, seen, areaAt(from.x, from.y))
+    // each witness names the room they saw it in: going down at one end, coming up at the other
+    const down = this.watchers(from.x, from.y, user), up = this.watchers(to.x, to.y, user).filter(id => !down.includes(id))
+    if (down.length) this.onHatch(user, down, areaAt(from.x, from.y))
+    if (up.length) this.onHatch(user, up, areaAt(to.x, to.y))
   }
   private arrived(a: Actor, acc: Access) {
     const p = this.pending.get(a.id)
@@ -616,9 +618,9 @@ export class Scene {
   use() {
     if (this.paused) return
     if (this.hiding) { this.hiding = null; this.onHide(this.hideSpot(), false); return }
+    if (this.nightWalk && chamberAt(this.me.x, this.me.y) === this.me.id) return this.onBed() // your own bed first: a guest or curio nearby stole the key
     if (this.near) return this.onUse(this.near.id)
     if (this.curio) return this.onUseCurio(this.curio)
-    if (this.nightWalk && chamberAt(this.me.x, this.me.y) === this.me.id) return this.onBed()
     const h = this.hideSpot()
     if (h) { this.hiding = h; this.keys.clear(); this.burst(this.me.x, this.me.y, 'smoke', 6); this.onHide(h, true) }
   }
@@ -2090,8 +2092,10 @@ export class Scene {
       if (floorOf(k.x) !== fl) continue
       const b = Math.sin(this.t * 4 + k.x) * 3
       if (k.kind === 'coin' || k.kind === 'purse') { // a pulsing glint so silver can be spotted across a room
-        const gl = c.createRadialGradient(k.x, k.y, 2, k.x, k.y, 26), a = 0.25 + 0.2 * Math.sin(this.t * 3 + k.x)
-        gl.addColorStop(0, `rgba(230,240,255,${a})`); gl.addColorStop(1, 'rgba(230,240,255,0)'); c.fillStyle = gl; c.fillRect(k.x - 26, k.y - 26, 52, 52)
+        const gl = c.createRadialGradient(k.x, k.y, 2, k.x, k.y, 38), a = 0.45 + 0.25 * Math.sin(this.t * 3 + k.x) // play-tests mistook dim coins for dust
+        gl.addColorStop(0, `rgba(255,244,200,${a})`); gl.addColorStop(1, 'rgba(255,244,200,0)'); c.fillStyle = gl; c.fillRect(k.x - 38, k.y - 38, 76, 76)
+        const tw = (this.t * 1.3 + k.x * 0.01) % 1.6 // a star twinkles above it every second or two
+        if (tw < 0.35) { const s = 3 + 6 * Math.sin(tw / 0.35 * Math.PI), sy = k.y - 22; c.fillStyle = '#fffbe6'; c.fillRect(k.x - s, sy - 1, s * 2, 2); c.fillRect(k.x - 1, sy - s, 2, s * 2) }
       }
       if (k.kind === 'coin') {
         c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 11, 10, 4, 0, 0, 7); c.fill()
@@ -2360,8 +2364,12 @@ export class Scene {
   private guide: { at: number; path: { x: number; y: number }[]; what: string } | null = null
   /** Where a task is done: the floor tile in front of its station (or the middle of the room). */
   taskSpot(id: string) {
-    const r = ROOMS.find(q => q.id === id)!, x = (r.prop.x + r.prop.w / 2) * T, y = (r.prop.y + r.prop.h + 0.5) * T
-    return !solidAt(x, y, this.access) ? { x, y } : randomPointIn(r.id as Area, () => 0.5)
+    const r = ROOMS.find(q => q.id === id)!, p = r.prop, cx = p.x + p.w / 2
+    // the first open tile beside the station, below it first: the room's middle (the old fallback) left you out of E range
+    const ring: [number, number][] = [[cx, p.y + p.h + 0.5], [cx, p.y - 0.5], [p.x - 0.5, p.y + p.h / 2], [p.x + p.w + 0.5, p.y + p.h / 2]]
+    for (let i = 0; i < p.w; i++) ring.push([p.x + i + 0.5, p.y + p.h + 0.5], [p.x + i + 0.5, p.y - 0.5])
+    const spot = ring.map(([tx, ty]) => ({ x: tx * T, y: ty * T })).find(q => !solidAt(q.x, q.y, this.access))
+    return spot ?? randomPointIn(r.id as Area, () => 0.5)
   }
   /** The shortest walk to any task you still have, recomputed twice a second. */
   guidePath() {

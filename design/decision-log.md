@@ -287,3 +287,10 @@ is written in the README. The full fix is a server-run castle or sealed multipla
 - **Fixed:** a room task's score is public (public odds), and a Hollow faking a task always sent a perfect 3 while a Keeper who retried sent 2. A fake now sends 2 or 3 at random. Bot scores were already role-blind.
 - **Not done:** encrypting the score (every bot search would need its own input proof on the server, about 30 a day, for odds that are public by design); fixed game settings on chain (each table's settings are public in `createGame`, and the verify page shows them); a new evidence feature (the botch count, Lantern, Séance and ledgers already give private, partial evidence).
 - **Marked as history:** `GAME_DESIGN.md`, `design/mechanics-v2.md`, `design/map-v3.md`.
+
+## D55: the Hollow kill most nights (game #5 review)
+
+- **Problem:** a play-test at 7 guests had two quiet nights and no deaths. The cause was the per-size candle need from D53: 6 candles at 7 guests and 7 at 10, against about 3 carried a day, so night one killed in 3–5% of games. Those sizes looked balanced only because the Hollow almost never struck.
+- **Changed:** candle needs are now 3 at 7, 8 and 10 guests, 2 at 9, 4 at 11 and 3 at 12. Night one kills in 52–87% of games. Where that tips to the Hollow (7, 10, 11), a lighter task bar gives the Keepers their second road. Every guest starts with 10 silver, so the shop gets used.
+- **Rejected:** one Hollow at 7 (Keepers won 85%+) and two at 10 (Keepers won 62–64% on chain at any candle need).
+- **Cost:** the off-chain bar ending now decides more games at 7, 10 and 11 guests. The README's honest limits give the numbers.

@@ -28,6 +28,7 @@ const inside = (x: number, y: number, bx: number, by: number, bw: number, bh: nu
 function timer(c: C, left: number, total: number) {
   R(c, 0, 0, GW, 4, '#2a2219'); const k = Math.max(0, left / total)
   R(c, 0, 0, GW * k, 4, k < 0.25 ? '#ff5d6c' : '#f2c14e'); R(c, 0, 0, GW * k, 1, '#ffffff50')
+  if (k < 0.34 && left > 0) txt(c, `${Math.ceil(left)}s`, GW - 12, 12, k < 0.25 ? '#ff5d6c' : '#f2c14e', 7) // the last third counts out loud
 }
 const GOLD = '#f2c14e', INK = '#1a1208', PAPER = '#e8dcc0', RED = '#ff5d6c', BLUE = '#8fd0ff', GREEN = '#6fdc8c'
 
@@ -399,9 +400,12 @@ function organ(): Game {
 }
 
 /** Lord's Study: crack the safe. Right, left, right, like a real one: the warmth bar fills and the dial clicks as you near each number. */
+let safeKept: { combo: number[]; step: number } | null = null // numbers you already set stay set on the next attempt
 function safe(): Game {
-  const combo = [ri(40), ri(40), ri(40)], TIME = 45
-  let dial = 0, step = 0, strikes = 0, left = TIME, dragX: number | null = null, turn = 0, spin = 0, warm = 0, lastDir = 0, clickT = 0
+  const kept = safeKept && safeKept.step < 3 ? safeKept : null
+  const combo = kept?.combo ?? [ri(40), ri(40), ri(40)], TIME = 45
+  safeKept = { combo, step: kept?.step ?? 0 }
+  let dial = 0, step = kept?.step ?? 0, strikes = 0, left = TIME, dragX: number | null = null, turn = 0, spin = 0, warm = 0, lastDir = 0, clickT = 0
   const dist = () => { const d = Math.abs(dial - combo[step]); return Math.min(d, 40 - d) }
   const g: Game = {
     title: 'Crack the safe dial', hint: 'Turn the dial either way (drag, hold the < > buttons, or ← →). The warmth bar fills as you near the number; on it the dial clicks and turns green. Press SET. Three numbers.', controls: 'DRAG / < > / ← → / SPACE', score: null,
@@ -444,7 +448,7 @@ function safe(): Game {
   }
   function set() {
     if (step >= 3) return
-    if (dial === combo[step]) { step++; lastDir = 0; beep(900, 0.1) } else { strikes++; bad() }
+    if (dial === combo[step]) { step++; safeKept = step < 3 ? { combo, step } : null; lastDir = 0; beep(900, 0.1) } else { strikes++; bad() }
   }
   return g
 }

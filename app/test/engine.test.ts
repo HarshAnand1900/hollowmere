@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Game, openRooms, CHAPTERS } from '../src/engine.ts'
+import { Game, openRooms, CHAPTERS, BELLS, ROOM_NAME, spokenAlibi } from '../src/engine.ts'
 
 /** Plays one full game with "you" acting at random. Returns the finished game. */
 export function play(seed: number, check = true, chapter = 2, seats?: number) {
@@ -324,7 +324,7 @@ test('AI minds plan the morning: rooms, shadowing, botching, focus; a bot vigil 
     { id: b2.id, rooms: [k.rooms[0], k.rooms[0], k.rooms[1]], follow: null, focus: null, thought: '' },
     { id: H.id, rooms: [k.rooms[2]], follow: null, focus: null, thought: 'wrong side' },
   ])
-  assert.deepEqual(g.log.slots[a.id], g.log.slots[H.id], 'a shadow walks the same route'); assert.equal(g.log.visits[b2.id].length, 2)
+  assert.ok(g.log.slots[a.id].filter((r, i) => r === g.log.slots[H.id][i]).length >= BELLS - 1, 'a shadow tails its target for all but at most one bell'); assert.equal(g.log.visits[b2.id].length, 2)
   assert.equal(g.log.visits[H.id].length, 1, 'the Keeper call cannot move a Hollow')
   g.ringBell(); const before = JSON.stringify(g.log.slots); g.dayPlan(g.day, 'keeper', [{ id: b2.id, rooms: [k.rooms[3]], follow: null, focus: null, thought: '' }])
   assert.equal(JSON.stringify(g.log.slots), before, 'no replanning once the bells ring')
@@ -688,4 +688,64 @@ test('a Hollow bot never chalks its partner, even when the table piles onto them
     const b = g.ballots(null)
     for (const p of g.alive) if (p.traitor && p.id !== g.seat) assert.notEqual(b[p.id], g.seat, `seed ${seed}: partner ${p.name} chalked you`)
   }
+})
+
+test('a Vote Seal shows the slate that bot really chalks', () => {
+  let n = 0
+  for (let seed = 1; seed <= 60; seed++) {
+    const g = new Game(seed, { chapter: 2 }); g.start(); g.beginDay()
+    if (g.phase === 'mission') g.mission(2)
+    g.toTable(); g.items.seal = true
+    const log = g.log, pk = g.peekSlate()
+    assert.ok(pk && !g.items.seal)
+    g.vote(null)
+    if (log.votes[pk.who] !== undefined) { assert.equal(log.votes[pk.who], pk.target, `seed ${seed}`); n++ }
+  }
+  assert.ok(n > 40)
+})
+
+test('the wax splitter keeps itself when no candle burns on the altar', () => {
+  const g = new Game(3, { chapter: 2 }); g.start(); g.beginDay()
+  if (g.you.traitor) return
+  g.items.splitter = true
+  if (g.lit === 0) { assert.equal(g.split(), false); assert.ok(g.items.splitter) }
+  g.carry = 2; const before = g.lit
+  assert.equal(g.split(), true); assert.equal(g.lit, before - 1); assert.ok(!g.items.splitter)
+})
+
+test('red letter answered at dawn, before the day turns (the Dawn card), still turns the reader at the next slates', () => {
+  const g = new Game(5, { seats: 8 }); g.start('keeper'); g.sealed = true
+  g.beginDay(); g.toTable()
+  g.letter = { to: g.seat, day: g.day, writer: null }
+  g.phase = 'night'
+  assert.ok(g.readLetter(true), 'the night’s letter can be answered before the day turns')
+  g.beginDay()
+  assert.equal(g.dayMoves({})[g.seat].join, true)
+  g.toTable(); g.vote(null)
+  assert.ok(g.you.traitor); assert.deepEqual(g.log.letter, { to: g.seat, join: true })
+})
+
+test('a bot’s spoken alibi: a Keeper’s false one is dropped, a Hollow’s goes on record as a claim', () => {
+  assert.deepEqual(spokenAlibi('Honestly, I was in the Kitchen at bell 2. Ask anyone.'), { room: 'kitchen', bell: 1 })
+  assert.equal(spokenAlibi('Theo was in the Kitchen at bell 2'), null, 'only a guest speaking of themself')
+  let hol = 0, kee = 0
+  for (let seed = 1; seed < 40 && (!hol || !kee); seed++) {
+    const g = new Game(seed, { seats: 8, chapter: 1 }); g.start('keeper'); g.beginDay(); g.toTable()
+    for (const b of g.bots.filter(p => p.alive)) {
+      const real = g.log.slots[b.id], bell = real.findIndex(r => r !== null)
+      if (bell < 0) continue
+      const wrong = (Object.keys(ROOM_NAME) as (keyof typeof ROOM_NAME)[]).find(r => r !== real[bell] && r !== 'wing')!
+      const t = g.alive.find(p => p.id !== b.id)!, before = g.claims.length
+      g.mind(g.day, b.traitor ? 'hollow' : 'keeper', [{ id: b.id, say: `${t.name} worries me. I was in ${ROOM_NAME[wrong]} at bell ${bell + 1}.`, suspect: t.id, vote: undefined, thought: '' }])
+      const c = g.claims.slice(before).find(x => x.who === b.id && x.about === b.id && x.room === wrong)
+      if (b.traitor) { assert.ok(c && !c.truth, 'a Hollow’s spoken lie is on record'); hol++ } else { assert.equal(c, undefined, 'a Keeper never says it'); kee++ }
+    }
+  }
+  assert.ok(hol && kee)
+})
+
+test('where you stood when each bell rang goes into your bell record', () => {
+  const g = new Game(2, { seats: 8, chapter: 1 }); g.start('keeper'); g.beginDay(); if (g.phase === 'mission') g.mission(2)
+  g.stood(0, 'kitchen'); g.stood(1, null)
+  assert.equal(g.log.slots[g.seat][0], 'kitchen'); assert.equal(g.log.slots[g.seat][1], null)
 })

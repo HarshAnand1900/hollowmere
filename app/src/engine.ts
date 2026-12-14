@@ -35,6 +35,18 @@ export const ROOM_NAME: Record<Room, string> = {
   wine: 'Wine Cellar', crypt: 'Crypt', vault: 'The Vault', dungeon: 'Dungeon', icehouse: 'Ice House', tunnels: 'Smugglers’ Tunnels',
   belltower: 'Bell Tower', clock: 'Clock Room', observatory: 'Observatory', battlements: 'Battlements', rookery: 'Rookery',
 }
+/** A spoken alibi in a bot's own words, "I was in the Kitchen at bell 2": the room and bell (0-based), or null. */
+export function spokenAlibi(say: string): { room: Room; bell: number } | null {
+  for (const part of say.toLowerCase().split(/[.!?;]/)) {
+    if (!/\bi\s*(was|stood|['’]?m|spent)\b/.test(part)) continue
+    const n = part.match(/bell\s*(\d)|\b(first|second|third|fourth)\s+bell/)
+    if (!n) continue
+    const bell = n[1] ? Number(n[1]) - 1 : ['first', 'second', 'third', 'fourth'].indexOf(n[2])
+    const room = (Object.entries(ROOM_NAME) as [Room, string][]).find(([, r]) => part.includes(r.replace(/^the /i, '').toLowerCase()))?.[0]
+    if (room && bell >= 0 && bell < BELLS) return { room, bell }
+  }
+  return null
+}
 export const openRooms = (day: number, chapter = 0) => SEARCH_ROOMS.filter(r => FLOOR_DAY[ROOM_FLOOR[r]] <= day && !(chapter === 3 && day >= 3 && ROOM_FLOOR[r] === 0))
 
 export type Phase = 'lobby' | 'letter' | 'mission' | 'explore' | 'table' | 'night' | 'breakfast' | 'end'
@@ -68,6 +80,8 @@ export interface DayLog {
   read: Room[][] // by person: ledgers each human has read today
   readTo: Partial<Record<Room, number>>[] // by person: how many bells each read ledger covered
   votes: (number | null)[] // by player id; null = blank slate (or not voting)
+  peeked?: { who: number; target: number | null } // the slate a Vote Seal showed: that bot chalks exactly it
+  letter?: { to: number; join: boolean } // a red letter answered when today's slates closed (the Chronicle tells it)
   candles: { room: Room; state: 'lit' | 'taken' | 'snuffed'; held?: number; bell?: number }[] // held: in this human Hollow's pocket (seat id), lit only once they reach the altar
   lit: number // candles that reached the Turret tonight
   barGain?: number // how far the castle's task bar rose today (it moves at each bell)
@@ -101,6 +115,7 @@ export type Grade = 'excellent' | 'good' | 'poor' | 'failed'
 export interface MissionResult { name: string; gained: number; saboteurs: number; progress: number; goal: number; contributions: number; grade: Grade }
 export type VoteCost = 'sealed' | 'candle' | 'flood'
 export interface Memory { day: number; kind: 'searched' | 'accused' | 'defended' | 'challenged'; by: number; of: number }
+export const START_SILVER = 10 // the Steward's welcome: with a coin or two found, the first purchase is in reach
 export const SHIELD_COST = 20, WISH_COST = 5, TORCH_COST = 10, SEAL_COST = 25, FORGE_COST = 15, POISON_COST = 20, DAGGER_COST = 25, ANTIDOTE_COST = 20
 /** The Steward's stock for a whole game, shared by every guest: once it's gone, it's gone. */
 export const STOCK = { shield: 3, antidote: 2, dagger: 1, poison: 1 }
@@ -253,7 +268,7 @@ export class Game {
   }
 
   private mk(name: string, color: string, isYou = false): Player {
-    return { id: this.players.length, name, color, isYou, traitor: false, alive: true, shield: false, coins: 0, trait: TRAITS[this.players.length] }
+    return { id: this.players.length, name, color, isYou, traitor: false, alive: true, shield: false, coins: START_SILVER, trait: TRAITS[this.players.length] }
   }
   pick<T>(xs: T[]): T { return xs[Math.floor(this.rand() * xs.length)] }
   /** A line from opts not yet said this game; once all are used, the pool starts over. */
@@ -277,10 +292,9 @@ export class Game {
   get alive() { return this.players.filter(p => p.alive) }
   get bots() { return this.alive.filter(p => !this.isHuman(p.id)) }
   name(id: number) { return this.players[id].isYou ? 'you' : this.players[id].name }
-  /** Candles a kill needs, any night including the first. Six spawn a day; tuned per table size by tools/sim.ts
-   *  (Keepers win about 45-55%; a night-one kill in 3-74% of games, likelier at tables with fewer Hollow). */
-  /** Candles before the Hollow may strike at night, by table size: tuned with the balance sim (tools/balance.ts) to keep each size near even. */
-  get candleNeed() { return Math.max(1, [0, 0, 0, 0, 2, 1, 6, 6, 4, 2, 7, 5, 3, 8, 6, 4][this.seats] - (this.log?.twist === 'double' && !this.sealed ? 1 : 0)) } // the contract's need is fixed at the deal
+  /** Candles before the Hollow may strike at night, by table size. Six spawn a day. Tuned with the balance sim (tools/balance.ts)
+   *  so most nights kill (night one: about 55-90% at 7-12 guests) and each size stays near even (D55). */
+  get candleNeed() { return Math.max(1, [0, 0, 0, 0, 2, 1, 6, 3, 3, 2, 3, 4, 3, 4, 3, 4][this.seats] - (this.log?.twist === 'double' && !this.sealed ? 1 : 0)) } // the contract's need is fixed at the deal
   /** Candles on the altar: today's taken ones plus any left from a night when no ritual kill used them. */
   get lit() { return this.carry + this.log.candles.filter(c => c.state === 'taken' && c.held === undefined).length }
   get held() { return this.log?.candles.filter(c => c.held === this.seat).length ?? 0 }
@@ -380,7 +394,7 @@ export class Game {
   }
   /** Keeper relic: crack one lit candle on the altar. */
   split() {
-    if (!this.items.splitter || this.you.traitor) return false
+    if (!this.items.splitter || this.you.traitor || this.lit < 1) return false // nothing on the altar yet: keep it
     this.items.splitter = false
     if (this.carry > 0) { this.carry--; return true }
     const c = this.log.candles.find(k => k.state === 'taken' && k.held === undefined)
@@ -737,7 +751,7 @@ export class Game {
         if (last) { names.push(last.id); L.push(`The organ still hums. ${last.name} played it today.`) } else L.push('The organ is cold. Nobody played today.')
         break
       }
-      case 'study': this.items.seal = true; fx = 'item'; L.push('The dial clicks open: a Vote Seal. At the next table you can read one sealed slate.'); break
+      case 'study': this.items.seal = true; fx = 'item'; L.push('The dial clicks open: a Vote Seal. At the Round Table, tap USE VOTE SEAL to see whom one guest will chalk.'); break
       case 'armory':
         if (vis.length) { names.push(vis[0].id); L.push(`The rack is empty. ${vis[0].name} took today’s shield.`) }
         else if (you.shield) { L.push('You already carry a shield. You leave this one.'); fx = 'nothing' }
@@ -751,7 +765,7 @@ export class Game {
         break
       }
       case 'linen':
-        if (!this.items.key) { this.items.key = true; fx = 'item'; L.push('Behind a loose panel: a brass key. The secret passages open for you.') }
+        if (!this.items.key) { this.items.key = true; fx = 'item'; L.push('Behind a loose panel: a brass key. It opens the Hollow’s floor hatches (Kitchen ↔ Chapel, Dining Room ↔ Crypt, Music Room ↔ Armory, Tunnels ↔ Ice House), but anyone who sees you climb will take you for Hollow.') }
         else { L.push('Only sheets and moths.'); fx = 'nothing' }
         break
       case 'wine': {
@@ -793,7 +807,9 @@ export class Game {
         break
       }
       case 'tunnels': coins(6, 14); L.push(`Gold dropped in the dark: +${n} for the castle’s bar.`); break
-      case 'belltower': this.items.double = true; fx = 'item'; L.push('You ring the great bell. At the next table your slate counts twice.'); break
+      case 'belltower': // sealed: the contract counts every slate once, so the bell can't double one
+        if (this.sealed) { coins(6, 12); L.push(`You ring the great bell. On a sealed table every slate counts once, but the bell-ringer's box held +${n} gold for the castle's bar.`); break }
+        this.items.double = true; fx = 'item'; L.push('You ring the great bell. At the next table your slate counts twice.'); break
       case 'clock': L.push('The Bell Board, chalked by the clockwork after every bell:', ...this.candleBoard()); fx = 'clue'; break
       case 'observatory': L.push('Through the spyglass: every guest shows on your map for 20 seconds.'); fx = 'item'; break
       case 'battlements': coins(8, 16); L.push(`Gulls’ nests full of lost gold: +${n} for the castle’s bar.`); break
@@ -845,7 +861,7 @@ export class Game {
       if (went.some(r => WET.includes(r))) L.push(`${p.name}’s hem is wet: they were out by the water today.`)
       const prev = this.logs[this.logs.length - 2]
       if (p.traitor && prev && prev.lit >= 0 && this.day > 2 && this.rand() < 0.4) L.push(`${p.name}’s bed was cold before dawn: they were out last night.`)
-      if (!this.you.traitor && !this.items.splitter && this.rand() < (p.traitor ? 0.25 : 0.1)) { this.items.splitter = true; fx = 'item'; L.push('Wrapped in a stocking: a WAX SPLITTER. At the table, use it to crack one ritual candle on the altar.') }
+      if (!this.you.traitor && !this.items.splitter && this.rand() < (p.traitor ? 0.25 : 0.1)) { this.items.splitter = true; fx = 'item'; L.push('Wrapped in a stocking: a WAX SPLITTER. At the Round Table, tap WAX SPLITTER to crack one ritual candle on the altar.') }
       if (!L.length) { L.push(`${p.name}’s chamber: letters from home, clean boots, a made bed. Nothing today.`); fx = 'nothing' }
     }
     if (this.rand() < 0.3) { this.sus[target][this.seat] += 2; L.push(`${p.name} walks in on you! They will remember this.`); this.memory.push({ day: this.day, kind: 'searched', by: this.seat, of: target }) }
@@ -910,8 +926,8 @@ export class Game {
     const y = this.you, room = 'Sealed relic'
     const f: Finding | null =
       kind === 1 ? (y.shield = true, { day: this.day, room, lines: ['A WARD, drawn on chain: it stops one blade in the night. The contract holds it encrypted, so not even the Hollow know you carry it.'], fx: 'shield' })
-      : kind === 2 ? (this.items.seal = true, { day: this.day, room, lines: ['A VOTE SEAL, drawn on chain. At the next table you can read one sealed slate.'], fx: 'item' })
-      : kind === 3 ? (this.items.relicLantern = true, { day: this.day, room, lines: ['A LANTERN, drawn on chain. Raise it to one guest from the slates: the contract shows their true role to you alone.'], fx: 'item' })
+      : kind === 2 ? (this.items.seal = true, { day: this.day, room, lines: ['A VOTE SEAL, drawn on chain. At the Round Table, tap USE VOTE SEAL to see whom one guest will chalk.'], fx: 'item' })
+      : kind === 3 ? (this.items.relicLantern = true, { day: this.day, room, lines: ['A LANTERN, drawn on chain. At the Round Table, tap the lantern beside one guest: the contract shows their true role to you alone.'], fx: 'item' })
       : kind === 4 ? (y.coins += 15, { day: this.day, room, lines: ['SILVER, drawn on chain: +15 silver for the shop.'], fx: 'silver', n: 15 })
       : null
     if (f) this.findings.unshift(f)
@@ -959,6 +975,10 @@ export class Game {
     const ids = this.alive.filter(p => !this.isHuman(p.id) && this.log.slots[p.id][b] === room).map(p => p.id)
     for (const h of [...this.humans].reverse()) if (this.players[h].alive && this.log.mine[h]?.[b]?.includes(room)) ids.unshift(h)
     return ids
+  }
+  /** Where you stood as a bell rang (null: the hall or a corridor): a person's row of the bell record, like a bot's. */
+  stood(bell: number, room: Room | null) {
+    if (this.phase === 'explore' && bell >= 0 && bell < BELLS && (room === null || room in ROOM_NAME)) this.log.slots[this.seat][bell] = room
   }
   /** You walked into a room: the ledger writes you down for the current bell. */
   here(room: Room) {
@@ -1302,7 +1322,7 @@ export class Game {
       guests: this.bots.filter(b => b.traitor === (side === 'hollow')).map(b => ({ name: b.name, temper: this.temper(b.id), notes: this.diary(b.id) })),
     }), true)
   }
-  /** Apply one side's morning plans before the first bell. A Keeper may shadow another guest (same rooms, same bells). */
+  /** Apply one side's morning plans before the first bell. A Keeper may shadow another guest (their rooms at two of the three bells). */
   dayPlan(day: number, side: 'keeper' | 'hollow', out: { id: number; rooms: string[]; follow: number | null; focus: number | null; botch?: boolean; thought: string }[]) {
     if (day !== this.day || this.bell > 0 || (this.phase !== 'explore' && this.phase !== 'mission')) return
     const usable = this.usable(), room = (n: string) => usable.find(r => ROOM_NAME[r].toLowerCase() === n.trim().toLowerCase())
@@ -1322,7 +1342,11 @@ export class Game {
       if (o.thought) this.thoughts.push({ day, id: o.id, text: o.thought.slice(0, 200) })
     }
     // shadows last, so they copy the plan their target will really walk
-    for (const o of shadows) { this.log.slots[o.id] = [...this.log.slots[o.follow!]]; this.log.visits[o.id] = [...this.log.visits[o.follow!]] }
+    for (const o of shadows) { // they tail their target for two bells and keep their own room at the third: play-tests read whole days walked in identical pairs
+      const own = this.log.slots[o.id], row = [...this.log.slots[o.follow!]], keep = this.rand() * BELLS | 0
+      if (own[keep] !== row[keep]) row[keep] = own[keep] ?? row[keep]
+      this.log.slots[o.id] = row; this.log.visits[o.id] = row.filter((r): r is Room => r !== null)
+    }
   }
 
   /** What one side's AI needs to know, all in names. */
@@ -1350,7 +1374,10 @@ export class Game {
       // the line must name its suspect, and a sighting (a checkable claim) keeps its target
       // a new sighting would be a claim the ledgers can't check: only a drafted sighting may say "I saw … in <room>"
       const invents = !x?.strong && /\b(saw|seen|spotted)\b/.test(say) && Object.values(ROOM_NAME).some(r => say.includes(r.replace(/^the /i, '').toLowerCase()))
-      if (x && !invents && o.say.length <= 260 && (say.includes(t.name.toLowerCase()) || (this.isHuman(t.id) && /\byou\b/.test(say))) && (!x.strong || x.target === t.id))
+      // "I was in the Kitchen at bell 2": a Keeper only says it if true; a Hollow's goes on record, so a ledger can catch it
+      const own = spokenAlibi(say), fib = own && this.log.slots[b.id][own.bell] !== own.room
+      if (x && !invents && !(fib && !b.traitor) && own) this.claims.push({ day: this.day, who: b.id, about: b.id, room: own.room, bell: own.bell, truth: !fib })
+      if (x && !invents && !(fib && !b.traitor) && o.say.length <= 260 && (say.includes(t.name.toLowerCase()) || (this.isHuman(t.id) && /\byou\b/.test(say))) && (!x.strong || x.target === t.id))
         Object.assign(x, { text: o.say, target: t.id, ai: true })
       if (!b.traitor) this.sus[b.id][t.id] += 0.5
       this.reason[b.id] = t.id // asked 'who do you suspect?', they say what they just argued
@@ -1568,6 +1595,9 @@ export class Game {
       const worst = bots.reduce<Player | null>((a, b) => !a || this.sus[b.id][this.seat] > this.sus[a.id][this.seat] ? b : a, null)
       for (const b of bots) if (!b.traitor) this.sus[b.id][this.seat] = Math.max(0, this.sus[b.id][this.seat] - 0.15)
       if (worst) say(worst, this.sus[worst.id][this.seat] > 1.2 ? 'press' : 'ease')
+    } else if (t && /\bwhere\b|which room|\bbell\b/.test(text.toLowerCase())) { // "where were you?": they answer with their alibi card (a Hollow's may be a lie)
+      const al = this.alibi[t.id] ?? []
+      out.push({ who: t.id, text: al.length ? `I was in ${al.map(a => `${the(a.room)} at bell ${a.bell + 1}`).join(', ')}. Check the ledgers if you like.` : 'I kept to the hall and the corridors. No ledger has me.' })
     } else if (t) say(t, read.question ? 'opinion' : 'react', { t: top(t) }) // a name, no clear tone: they answer you
     else if (read.question && bots.length) { const b = this.pick(bots); say(b, 'opinion', { t: top(b) }) }
     else if (bots.length && this.rand() < 0.5) say(this.pick(bots), 'react')
@@ -1576,7 +1606,8 @@ export class Game {
 
   /** Sealed: the reader answers the red letter (it travels in today's sealed move). */
   readLetter(join: boolean) {
-    if (this.letter?.to !== this.seat || this.letter.day !== this.day - 1) return false
+    // answered the night it came (at dawn, before the day turns) or the next day; either way it rides in the next day's sealed move
+    if (this.letter?.to !== this.seat || (this.letter.day !== this.day && this.letter.day !== this.day - 1)) return false
     this.letter.join = join
     return true
   }
@@ -1588,6 +1619,7 @@ export class Game {
     const t = this.players[L.to]
     if (!t.alive) return
     const w = L.writer
+    this.log.letter = { to: t.id, join: !!L.join }
     if (L.join) {
       t.traitor = true
       this.sigil.set(t.id, SIGILS.find(x => ![...this.sigil.values()].includes(x)) ?? 'Raven')
@@ -1642,8 +1674,9 @@ export class Game {
   peekSlate(): { who: number; target: number | null } | null {
     if (!this.items.seal || !this.bots.length) return null
     this.items.seal = false
-    const b = this.pick(this.bots)
-    return { who: b.id, target: this.botVote(b) }
+    const b = this.pick(this.bots.filter(x => x.alive)), target = this.botVote(b)
+    this.log.peeked = { who: b.id, target }
+    return { who: b.id, target }
   }
 
   /** The bots chalk one after another, after the people. A guest whose own pick trails often joins the name already
@@ -1653,9 +1686,10 @@ export class Game {
     const tally = new Map<number, number>(), add = (v: number | null) => { if (v !== null) tally.set(v, (tally.get(v) ?? 0) + 1) }
     for (const p of this.alive) if (this.isHuman(p.id)) add(this.log.votes[p.id] ?? null)
     for (const p of this.shuffle(this.alive.filter(q => !this.isHuman(q.id)))) {
-      let v = this.botVote(p)
+      const pk = this.log.peeked?.who === p.id ? this.log.peeked : null
+      let v = pk && (pk.target === null || this.players[pk.target].alive) ? pk.target : this.botVote(p)
       const lead = [...tally].sort((a, b) => b[1] - a[1])[0]
-      if (lead && lead[0] !== p.id && v !== lead[0] && (v === null ? 0 : tally.get(v) ?? 0) < lead[1] && this.rand() < BANDWAGON
+      if (!pk && lead && lead[0] !== p.id && v !== lead[0] && (v === null ? 0 : tally.get(v) ?? 0) < lead[1] && this.rand() < BANDWAGON
         && (p.traitor ? !this.players[lead[0]].traitor : this.sus[p.id][lead[0]] > 1)) v = lead[0]
       this.log.votes[p.id] = v
       add(v)
@@ -2036,7 +2070,7 @@ export class Game {
   /** The Ferry's fare: a Hoard this big buys the Keepers' passage off the island. */
   get missionIndex() { return (this.day - 1 + this.missionShift) % MISSIONS.length }
   missionShift = 0 // set at start: every game begins the rota somewhere new
-  get fare() { return this.seats * ({ 10: 28, 11: 35, 13: 30, 15: 36 }[this.seats] ?? 40) } // balance sim (tools/balance.ts): the table sizes where a Hollow joins need a lighter bar
+  get fare() { return this.seats * ({ 7: 16, 8: 24, 10: 17, 11: 27, 12: 30, 13: 21, 14: 24, 15: 36 }[this.seats] ?? 40) } // balance sweep (D55): candle needs low enough that most nights kill; where that tips to the Hollow, a lighter bar gives the Keepers a second road
   /** The shared task bar, as everyone sees it. Full: the Keepers win. */
   get barPct() { return Math.min(100, Math.round(100 * (this.hoard + (this.log?.mission ? 0 : this.log?.barGain ?? 0)) / this.fare)) }
   /** The fare is paid the moment the Hoard reaches it: the Keepers sail before any vote could hand the Hollow parity. */

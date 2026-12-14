@@ -38,9 +38,9 @@ Keepers win when every Hollow is banished, or when the castle's task bar fills. 
 |---|---|---|
 | Every game on the contract matches its proofs | [all games, one page](https://hollowmere-fhe.duckdns.org/?proof): each verdict's KMS proof, each ended game replayed against its decrypted roles | `cd app && node --experimental-strip-types tools/verify.ts all` |
 | The deal is fair | 5,000 encrypted deals on the FHE mock: every one has exactly 2 Hollow, and each of 9 seats came up Hollow 1,058–1,145 times against 1,111 expected (chi-square 4.64 on 8 df; a fair deal fails only above 26.1) | `cd chain && DEALS=5000 npx hardhat test test/FairDeal.ts` |
-| Neither side is favoured | 10,008 simulated games, 7 to 15 guests: Keepers win 47.9%, the Hollow 52.1%; every table size between 42.7% and 52.4% | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
-| No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 30–40% vs 49.6%, Hollow 7–37% vs 51.0%) | same report |
-| Tests | 38 contract tests (mock FHEVM, HCU budgets, fair deal), 41 engine tests, 4 end to end | see Tests below |
+| Neither side is favoured, and the Hollow bite | 10,008 simulated games, 7 to 15 guests: Keepers win 49.1%, the Hollow 50.9%; every table size between 44.2% and 54.1%. The ritual kills on night one in 52–87% of games, depending on table size | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
+| No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 32–39% vs 47.9%, Hollow 7–24% vs 51.1%) | same report |
+| Tests | 38 contract tests (mock FHEVM, HCU budgets, fair deal), 46 engine tests, 4 end to end | see Tests below |
 
 ![The proof page: 66 games, 70 verdicts proven, 0 mismatches](docs/shots/proof.jpg)
 
@@ -117,7 +117,7 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 | Suite | Count | Command |
 |---|---|---|
 | Contract on the mock FHEVM, including HCU budgets and a fair-deal check | 38 | `cd chain && npx hardhat test` |
-| Game engine and castle world, including table balance | 41 | `cd app && npm test` |
+| Game engine and castle world, including table balance | 46 | `cd app && npm test` |
 | End to end against a running chain | 4 | `cd app && npm run test:chain` (needs `npm run chain` and `npm run dev`) |
 
 ## Honest limits
@@ -128,7 +128,7 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 - **The Ward and Lantern relics act on chain.** The Vote Seal and Silver are drawn privately on chain, but the game applies their effects.
 - **Friends games still wait at night** while the chain weighs it: the host's tab can't know a friend's encrypted night move (a Hollow friend's mark, a red-letter answer) in advance, so only solo nights are instant.
 - **Instant nights need to know which bots hold a Ward.** The server runs the bots' wallets, reads that at dawn and tells the castle. The contract still decides the night, and the castle's result is checked against it.
-- **A full task bar ends the game in the castle, not on chain.** Task scores come from the browser, so the contract can't verify the bar. Its winner covers banishment and parity, the endings that decide almost every game: in the 10,000-game balance run the bar decided about 1% of games at 7–9 and 12 guests, 10% at 11 and about a third at 10, where it keeps the table even (`design/balance.md`).
+- **A full task bar ends the game in the castle, not on chain.** Task scores come from the browser, so the contract can't verify the bar. Its winner covers banishment and parity. The bar is the Keepers' second road where the Hollow are strongest: in the 10,000-game balance run it ended about 0–17% of games at 8, 9 and 12 guests, but about a quarter at 11 and 35–50% at 7 and 10, where tables with candle needs low enough for most nights to kill would otherwise tip to the Hollow (`design/balance.md`, D55).
 - **A room task's score is public** (it sets public relic odds; the result is private). A Hollow who fakes a task sends a perfect or a passing score at random, as a Keeper's falls, so the score doesn't single out the Hollow.
 - Voice is browser-to-browser audio with a public STUN server only; two players behind strict networks may not hear each other.
 
