@@ -30,3 +30,5 @@ chain/types/
 chain/fhevmTemp/
 .pending/
 playtests/
+# signed-in players (server/auth.ts)
+app/server/profiles.json

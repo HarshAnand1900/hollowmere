@@ -157,7 +157,7 @@ describe("Hollowmere (FHE)", function () {
       const t = await Table.open(9, 2, 2);
       const { hollow, keepers } = await rolesOf(t);
       const SPARE = Number(await t.c.SPARE());
-      await t.day(); // no candles at all
+      await t.day({ [hollow[0]]: { earned: 40, order: 4 }, [hollow[1]]: { earned: 30, order: 8 } }); // a dagger and a poison; no candles at all
       let out = await t.night({ [hollow[0]]: { blade: SPARE + keepers[0] }, [keepers[1]]: { vigil: keepers[0] } });
       expect(out).to.deep.equal({ victim: keepers[0], held: false });
       await t.day();
@@ -166,6 +166,44 @@ describe("Hollowmere (FHE)", function () {
       expect((await t.night({ [hollow[0]]: { blade: SPARE + keepers[2] } })).victim).to.equal(NONE); // both spent
       await t.day();
       expect((await t.night({ [keepers[3]]: { blade: SPARE + keepers[2] } })).victim).to.equal(NONE); // and a Keeper's never counted
+    });
+
+    it("a kill by day must be paid for: with no dagger or poison in a Hollow's bag the SPARE blade does nothing", async () => {
+      const t = await Table.open(9, 2, 2);
+      const { hollow, keepers } = await rolesOf(t);
+      const SPARE = Number(await t.c.SPARE());
+      await t.day({ [hollow[0]]: { earned: 39, order: 4 } }); // one coin short of a dagger
+      expect(await t.bag(hollow[0])).to.equal(0);
+      expect(await t.purse(hollow[0])).to.equal(39);
+      expect((await t.night({ [hollow[0]]: { blade: SPARE + keepers[0] } })).victim).to.equal(NONE);
+    });
+
+    it("the shop: purses and bags are sealed, a Keeper can't buy a blade, and the shelf runs out", async () => {
+      const t = await Table.open(9, 2, 2);
+      const { hollow, keepers } = await rolesOf(t);
+      await t.day({
+        [keepers[0]]: { earned: 100, order: 1 | 2 | 4 }, // a shield and an antidote; the dagger is refused, free
+        [hollow[0]]: { earned: 50, order: 4 },
+        [hollow[1]]: { earned: 50, order: 4 }, // one dagger on the shelf: only the first order gets it
+      });
+      expect(await t.bag(keepers[0])).to.equal(1 | 2);
+      expect(await t.purse(keepers[0])).to.equal(100 - 20 - 15);
+      const got = [await t.bag(hollow[0]), await t.bag(hollow[1])];
+      expect(got.filter((b) => b === 4).length).to.equal(1);
+      await expect(fhevm.userDecryptEuint(FhevmType.euint16, await t.c.purseHandle(t.id, keepers[0]), t.addr, t.seats[keepers[1]])).to.be.rejected;
+      await t.night();
+      await t.day({ [keepers[0]]: { order: 1 << 4 } }); // the shield turned a dagger by day: used up
+      expect(await t.bag(keepers[0])).to.equal(2);
+    });
+
+    it("a bought shield turns the ritual blade once, like a Ward", async () => {
+      const t = await Table.open(9, 2, 2);
+      const { hollow, keepers } = await rolesOf(t);
+      await t.day({ [keepers[0]]: { earned: 20, order: 1 }, ...Object.fromEntries(hollow.map((h) => [h, { candles: 2 }])) });
+      expect(await t.night(Object.fromEntries(hollow.map((h) => [h, { blade: keepers[0] }])))).to.deep.equal({ victim: NONE, held: true });
+      expect(await t.bag(keepers[0])).to.equal(0);
+      await toNight(t, 2, hollow);
+      expect((await t.night(Object.fromEntries(hollow.map((h) => [h, { blade: keepers[0] }])))).victim).to.equal(keepers[0]);
     });
 
     it("a Keeper's blade counts for nothing", async () => {
@@ -363,8 +401,8 @@ describe("Hollowmere (FHE)", function () {
       const t = await Table.open(9, 2);
       await t.sendDay(0);
       await expect(t.sendDay(0)).to.be.revertedWithCustomError(t.c, "AlreadySent");
-      const e = await fhevm.createEncryptedInput(t.addr, t.outsider.address).addBool(false).add8(0).add8(0).addBool(false).encrypt();
-      await expect(t.c.connect(t.outsider).submitDay(t.id, e.handles[0], e.handles[1], e.handles[2], e.handles[3], e.inputProof)).to.be.revertedWithCustomError(t.c, "NotSeated");
+      const e = await fhevm.createEncryptedInput(t.addr, t.outsider.address).addBool(false).add8(0).add8(0).addBool(false).add16(0).add8(0).encrypt();
+      await expect(t.c.connect(t.outsider).submitDay(t.id, e.handles[0], e.handles[1], e.handles[2], e.handles[3], e.handles[4], e.handles[5], e.inputProof)).to.be.revertedWithCustomError(t.c, "NotSeated");
       await expect(t.sendNight(1)).to.be.revertedWithCustomError(t.c, "WrongPhase");
     });
 
@@ -407,14 +445,14 @@ describe("Hollowmere (FHE)", function () {
       const t = await Table.open(9, 2);
       await expect(t.c.connect(t.outsider).setOperator(t.id, t.outsider.address)).to.be.revertedWithCustomError(t.c, "NotSeated");
       await t.useOperator(); // seats 1..8 chose seat 1's wallet; seat 0 (the human) did not
-      const e = await fhevm.createEncryptedInput(t.addr, t.op.address).addBool(false).add8(0).add8(NONE).addBool(false).encrypt();
+      const e = await fhevm.createEncryptedInput(t.addr, t.op.address).addBool(false).add8(0).add8(NONE).addBool(false).add16(0).add8(0).encrypt();
       const h = e.handles;
-      await expect(t.c.connect(t.op).submitDayFor(t.id, 0, h[0], h[1], h[2], h[3], e.inputProof)).to.be.revertedWithCustomError(t.c, "NotSeated");
-      await expect(t.c.connect(t.op).submitDayFor(t.id, 9, h[0], h[1], h[2], h[3], e.inputProof)).to.be.revertedWithCustomError(t.c, "NotSeated");
-      const f = await fhevm.createEncryptedInput(t.addr, t.outsider.address).addBool(false).add8(0).add8(NONE).addBool(false).encrypt();
-      await expect(t.c.connect(t.outsider).submitDayFor(t.id, 2, f.handles[0], f.handles[1], f.handles[2], f.handles[3], f.inputProof)).to.be.revertedWithCustomError(t.c, "NotSeated");
-      await t.c.connect(t.op).submitDayFor(t.id, 2, h[0], h[1], h[2], h[3], e.inputProof);
-      await expect(t.c.connect(t.op).submitDayFor(t.id, 2, h[0], h[1], h[2], h[3], e.inputProof)).to.be.revertedWithCustomError(t.c, "AlreadySent");
+      await expect(t.c.connect(t.op).submitDayFor(t.id, 0, h[0], h[1], h[2], h[3], h[4], h[5], e.inputProof)).to.be.revertedWithCustomError(t.c, "NotSeated");
+      await expect(t.c.connect(t.op).submitDayFor(t.id, 9, h[0], h[1], h[2], h[3], h[4], h[5], e.inputProof)).to.be.revertedWithCustomError(t.c, "NotSeated");
+      const f = await fhevm.createEncryptedInput(t.addr, t.outsider.address).addBool(false).add8(0).add8(NONE).addBool(false).add16(0).add8(0).encrypt();
+      await expect(t.c.connect(t.outsider).submitDayFor(t.id, 2, f.handles[0], f.handles[1], f.handles[2], f.handles[3], f.handles[4], f.handles[5], f.inputProof)).to.be.revertedWithCustomError(t.c, "NotSeated");
+      await t.c.connect(t.op).submitDayFor(t.id, 2, h[0], h[1], h[2], h[3], h[4], h[5], e.inputProof);
+      await expect(t.c.connect(t.op).submitDayFor(t.id, 2, h[0], h[1], h[2], h[3], h[4], h[5], e.inputProof)).to.be.revertedWithCustomError(t.c, "AlreadySent");
       await expect(t.sendDay(2)).to.be.revertedWithCustomError(t.c, "AlreadySent"); // the seat itself can't send twice either
       await expect(t.c.connect(t.op).submitNightFor(t.id, 3, h[1], h[2], h[2], e.inputProof)).to.be.revertedWithCustomError(t.c, "WrongPhase");
     });
@@ -427,7 +465,7 @@ describe("Hollowmere (FHE)", function () {
     await t.search(keepers[0], 3);
     await t.lantern(keepers[0], hollow[0]);
     await t.seance(keepers[2], [0, 5, 11]);
-    await t.day(Object.fromEntries(t.seats.map((_, i) => [i, { slate: hollow[0], candles: 1 }])));
+    await t.day(Object.fromEntries(t.seats.map((_, i) => [i, { slate: hollow[0], candles: 1, earned: 200, order: 15 }]))); // everyone shops: the heaviest day move
     await t.night({ [hollow[1]]: { blade: keepers[0], letter: keepers[1] } });
     await t.day({ [keepers[1]]: { join: true } }); // closeDay with a recruit: the heaviest close
     console.log("      HCU per transaction:", JSON.stringify(t.hcu), "\n      HCU depth:", JSON.stringify(t.depth));

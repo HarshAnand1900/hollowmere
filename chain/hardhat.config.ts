@@ -23,9 +23,7 @@ const config: HardhatUserConfig = {
     deployer: 0,
   },
   etherscan: {
-    apiKey: {
-      sepolia: vars.get("ETHERSCAN_API_KEY", ""),
-    },
+    apiKey: vars.get("ETHERSCAN_API_KEY", ""), // one key: Etherscan API V2 (per-network keys use the retired V1)
   },
   gasReporter: {
     currency: "USD",

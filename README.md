@@ -5,7 +5,7 @@
 Every guest gets a sealed letter: Keeper or Hollow. By day you walk the castle, do room tasks, read the ledgers and watch who lingers by the red candles. At the Round Table you accuse, defend and chalk a slate. At night the Hollow carry candles to the altar and choose a blade. The contract deals the roles, counts the votes and weighs the blade **under encryption**, then publishes only the verdict, with a KMS proof checked on chain.
 
 - **Play:** https://16-179-118-232.sslip.io (no wallet needed; the house pays the gas)
-- **Contract (Sepolia):** [`0xA08FaC99927dCB21c34b27905d24A02d48B15128`](https://eth-sepolia.blockscout.com/address/0xA08FaC99927dCB21c34b27905d24A02d48B15128?tab=contract), source verified on [Sourcify](https://repo.sourcify.dev/11155111/0xA08FaC99927dCB21c34b27905d24A02d48B15128) and shown on Blockscout. It's a bytecode match, not a full match: the contract is built without a metadata hash, so there is nothing for a full match to compare
+- **Contract (Sepolia):** [`0xF169C618A5F511363B1c6e49890EA02EAe6D36f3`](https://sepolia.etherscan.io/address/0xF169C618A5F511363B1c6e49890EA02EAe6D36f3#code), source verified on Etherscan (also on [Blockscout](https://eth-sepolia.blockscout.com/address/0xF169C618A5F511363B1c6e49890EA02EAe6D36f3)).
 - **Code:** `chain/contracts/Hollowmere.sol` (the contract), `app/` (the game)
 - **Verify a finished game, no wallet:** [game #37](https://16-179-118-232.sslip.io/?verify=37) · [game #45](https://16-179-118-232.sslip.io/?verify=45). The page reads every verdict's proof transaction from Sepolia, asks Zama's KMS to publicly decrypt the roles, and checks each banishment and the winner against them. Same check in a terminal: `cd app && node --experimental-strip-types tools/verify.ts 45`. Every Chronicle links its own game's page.
 
@@ -18,7 +18,7 @@ Yes, at every step. That is why it's on FHE.
 | The deal | Everyone knows who the Hollow are |
 | A Hollow's partners | Keepers read the whole team from one handle |
 | Slates (votes) | Bandwagons and revenge votes replace deduction |
-| The blade and the vigils | The Hollow walk around every guard |
+| The blade | Everyone sees whom the Hollow chose before it falls |
 | Relics found in room tasks | A Hollow can't fake a task; a Keeper's Ward becomes a target |
 | The red letter (the Turning) | Everyone sees which Keeper was asked to switch sides |
 | A banished guest's role | Every later vote is solved by arithmetic; nobody has to read anyone |
@@ -41,12 +41,12 @@ With a friend: *Host a table* gives a four-letter code. Each person's own wallet
 | Your role (`hollow`) | `ebool`, dealt with `FHE.randEuint16` | That seat only | Publicly, at game end |
 | Hollow partners (`mates`) | `euint16` bitmask; a Keeper's is 0, so the handle says nothing | That seat only | Never |
 | Slates (`tally`) | `euint8` per seat, added homomorphically | Nobody | Only the banished seat is published; **their role stays sealed** until the game ends |
-| Blade and vigil (`chalk`, `guarded`) | `euint8` / `ebool` | Nobody | Only "who died" or "the door held" |
+| Blade (`chalk`; the `guarded` vigil input is kept but always empty: the game has no door guarding) | `euint8` / `ebool` | Nobody | Only "who died" or "a Ward held" |
 | Candles on the altar (`altar`) | `euint8` | Nobody | Only whether the blade can fall |
 | Relic found (`relic`, `found`) | `euint8`, rolled with `FHE.randEuint8` against public odds | The finder only | Never |
 | Red letter (`lettered`, `join`, `letterOk`) | `ebool`; even whether the letter is open is encrypted, since banished roles are | The lettered seat | Never; only its effect |
 | Séance (`spirit`) | the question is an encrypted `euint16` seat mask (1–3 guests, living or gone); the answer an `euint8` | The asker only | Never. Once a game for every guest, so asking says nothing about your role |
-| Lantern (`lit`) | `euint8`: the contract reads one guest's role for the Lantern's holder | The holder only | Never |
+| Lantern relic (`lit`) | `euint8`: the contract reads one guest's role for the Lantern's holder | The holder only | Never |
 
 Outcomes are computed with `select`, `and`, `or`, `eq`, `add`, `gt`, `min` and `max`, never with an `if` on a secret. **Every seat sends one move per phase, Keepers included** (dummies where needed), so who sent what leaks nothing. Results are marked publicly decryptable, and the contract checks the KMS proof with `FHE.checkSignatures` before acting on them.
 
@@ -85,8 +85,8 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 - **Solo games simulate the bots in your tab.** Their walking and table talk depend on their roles, so your browser holds them, like peeking at the AI's cards in a single-player game. The chain still guarantees what matters: nobody chose the deal, every vote and blade is counted under encryption, the bots' wallets can't read your role, and the final reveal is KMS-proven.
 - **With friends, the host's tab runs the castle**, so it learns each friend's role. Each friend still decrypts their own letter with their own key, and every verdict comes from the contract.
 - **Room-task scores are reported by the browser.** The contract caps them at 3, so a false claim gets at most the published 50% odds, and a Hollow gets nothing whatever they claim.
-- **The Ward and the Lantern act on chain.** The Vote Seal and Silver are drawn privately on chain, but the game applies their effects.
-- **Friends games still wait at night** while the chain weighs it: the host's tab can't know a friend's vigil in advance, so only solo nights are instant.
+- **The Ward and Lantern relics act on chain.** The Vote Seal and Silver are drawn privately on chain, but the game applies their effects.
+- **Friends games still wait at night** while the chain weighs it: the host's tab can't know a friend's encrypted night move (a Hollow friend's mark, a red-letter answer) in advance, so only solo nights are instant.
 - **Instant nights need to know which bots hold a Ward.** The server runs the bots' wallets, reads that at dawn and tells the castle. The contract still decides the night, and the castle's result is checked against it.
 - Voice is browser-to-browser audio with a public STUN server only; two players behind strict networks may not hear each other.
 

@@ -17,13 +17,26 @@ export type Sealed = {
   log: string[] // what happened on chain, for the seal panel
 }
 
-/** Your wallet for a sealed table: your own (MetaMask, Rabby, OKX…) or one made in this tab, kept for the visit. */
-let made: ethers.Wallet | null = null
+/** Your seat's wallet. Quick play: a key made in this browser. Your own wallet: a session key you sign for once
+ *  (the same signature always gives the same key), so no wallet pop-up per move. Both stay in this browser, so a
+ *  reload keeps your seat. shortcut: the key sits in localStorage (it only holds a seat's gas dust); a real-money game
+ *  would want a passkey-wrapped key. */
+export const SESSION_MSG = 'Hollowmere session key\n\nSigning this makes the game key for your seat. It can only play Hollowmere moves; it never moves your funds.'
+const made = new Map<string, ethers.Wallet>()
+/** Signed in with Google: the account's game key (from the server), used in place of the tab's own. */
+let account: string | null = null
+export const useAccountKey = (key: string | null) => { account = key }
 export async function tabWallet(own?: ethers.Signer | null): Promise<ethers.Wallet> {
-  if (own) return own as unknown as ethers.Wallet
   const info = await chainInfo()
   if (!info?.rpc) throw new Error('No local FHE chain is running (npm run chain).')
-  return made ??= ethers.Wallet.createRandom().connect(new ethers.JsonRpcProvider(info.rpc)) as unknown as ethers.Wallet
+  if (account && !own) return made.get(account) ?? (made.set(account, new ethers.Wallet(account, new ethers.JsonRpcProvider(info.rpc))), made.get(account)!)
+  const slot = own ? `hm.sess.${(await own.getAddress()).toLowerCase()}` : 'hm.tabkey'
+  if (made.has(slot)) return made.get(slot)!
+  const store = typeof localStorage === 'undefined' ? null : localStorage // tests run in node
+  let key = store?.getItem(slot)
+  if (!key) { key = own ? ethers.keccak256(await own.signMessage(SESSION_MSG)) : ethers.Wallet.createRandom().privateKey; store?.setItem(slot, key) }
+  const w = new ethers.Wallet(key, new ethers.JsonRpcProvider(info.rpc))
+  made.set(slot, w); return w
 }
 
 function mapping(n: number, humans: number[], humanSeats: number[]) {
@@ -62,7 +75,7 @@ export async function openSealed(n: number, hollow: number, need: number, note: 
   const info = await chainInfo()
   if (!info?.rpc) throw new Error('No local FHE chain is running (npm run chain).')
   const wallet = await tabWallet(own)
-  note(own ? 'Playing from your own wallet: you confirm each sealed move in it.' : 'Your wallet is made in this tab. Its key never leaves it.')
+  note(own ? `You signed once: a session key from your wallet (${wallet.address.slice(0, 6)}…) plays every sealed move, no pop-ups.` : 'Your wallet is made in this tab. Its key never leaves it.')
   const humans = [0, ...friends.keys()]
   const t = await post<{ id: string; seats: string[]; humanSeats: number[]; botRoles: Record<number, boolean>; contract: string }>('new', { humans: [wallet.address, ...friends.values()], n, hollow, need })
   note(`Game #${t.id} created. ${n} wallets seated${friends.size ? `, ${friends.size + 1} of them people` : ''}; the contract dealt the roles with encrypted randomness.`)

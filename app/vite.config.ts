@@ -1,26 +1,22 @@
 import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite'
 import Anthropic from '@anthropic-ai/sdk'
-import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk'
 import { relay } from './server/relay.ts'
 import { sealed } from './server/sealed.ts'
+import { auth } from './server/auth.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
 
 // The guests' AI voice. The key stays here, on the dev server; the browser only sees /api/voice.
 // The engine already decided what each guest says and whom it accuses: the model only rewrites the line in character.
 function voice(env: Record<string, string>): Plugin {
-  // VOICE=bedrock uses Claude through your AWS account (credentials from ~/.aws, AWS_PROFILE or env); otherwise Gemini's free tier
-  const bedrock = env.VOICE === 'bedrock'
-    ? new AnthropicBedrockMantle({ awsRegion: env.AWS_REGION || 'us-east-1', ...(env.AWS_PROFILE ? { awsProfile: env.AWS_PROFILE } : {}) })
-    : null
   // Free-tier models in order of preference. Each has its own per-minute and per-day allowance, so when one is out or busy
   // the next answers. Left out: gemini-3.8-flash (16 s a reply) and gemini-3.6-flash (20 a day).
   // ANTHROPIC_API_KEY set: Claude straight from the Claude API (first choice). The key is read here, on the server, only.
   const direct = env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }) : null
-  const llm = direct ?? bedrock
+  const llm = direct // Claude API only (Haiku); without a key, Gemini's free tier
   const key = env.GEMINI_API_KEY
   const models = (env.GEMINI_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-4-hydrogen,gemma-4-26b-a4b-it,gemma-4-31b-it').split(',').map(m => m.trim()).filter(Boolean)
   const rest = new Map<string, { until: number; strikes: number }>() // a model that hit its limit or was busy, resting
-  const claudeModel = direct ? 'claude-haiku-5-5' : env.BEDROCK_MODEL || 'anthropic.claude-opus-5-5'
+  const claudeModel = 'claude-haiku-5-5'
   let coolUntil = 0 // after a 429 from the free tier, stay quiet for a minute
   const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max ? v : null
   const isLimit = (e: unknown) => e === 429 || e instanceof Anthropic.RateLimitError
@@ -206,7 +202,7 @@ Reply with JSON only, no code fence: {"guests": [{"name": "...", "thought": "pri
     return j.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text ?? '').join('') || null
   }
 
-  async function claude(client: Anthropic | AnthropicBedrockMantle, system: string, user: string, ms: number) {
+  async function claude(client: Anthropic, system: string, user: string, ms: number) {
     const msg = await (client as Anthropic).messages.create({ // both clients take the same Messages request
       model: claudeModel, max_tokens: 4096, system,
       output_config: { effort: 'low' }, // a one-line chat message needs little thinking
@@ -226,8 +222,11 @@ const rooms: Plugin = { name: 'hollowmere-rooms', configureServer: s => { s.midd
 // sealed games: the bot runner plays the bot seats on the FHE contract, each with its own wallet (keys stay on the server)
 const sealedGames: Plugin = { name: 'hollowmere-sealed', configureServer: s => { s.middlewares.use(sealed) }, configurePreviewServer: s => { s.middlewares.use(sealed) } }
 
+// Google sign-in: checks the ID token with Google and hands back the account's game wallet (server/auth.ts)
+const accounts = (env: Record<string, string>): Plugin => { const h = auth(env); return { name: 'hollowmere-auth', configureServer: s => { s.middlewares.use(h) }, configurePreviewServer: s => { s.middlewares.use(h) } } }
+
 export default defineConfig(({ mode }) => ({
-  plugins: [voice(loadEnv(mode, process.cwd(), '')), rooms, sealedGames],
+  plugins: [voice(loadEnv(mode, process.cwd(), '')), rooms, sealedGames, accounts(loadEnv(mode, process.cwd(), ''))],
   // Zama's mock FHEVM imports the relayer SDK's Node build; the browser gets the web build (same API, WASM instead of fs)
   resolve: { alias: [{ find: /^@zama-fhe\/relayer-sdk\/node$/, replacement: '@zama-fhe/relayer-sdk/web' }] },
   preview: { allowedHosts: process.env.PUBLIC_HOST ? [process.env.PUBLIC_HOST] : [] }, // the hosted game's own name (set on the VPS)

@@ -4,7 +4,7 @@ import { FhevmType } from "@fhevm/hardhat-plugin";
 import { Hollowmere, Hollowmere__factory } from "../types";
 
 export const NONE = 255;
-export type DayMove = { botch?: boolean; candles?: number; slate?: number; join?: boolean };
+export type DayMove = { botch?: boolean; candles?: number; slate?: number; join?: boolean; earned?: number; order?: number };
 export type NightMove = { blade?: number; vigil?: number; letter?: number };
 
 /** One game table: each seat acts from its own wallet, exactly as the browser and the bot runner do. */
@@ -73,11 +73,11 @@ export class Table {
   get op() { return this.seats[1]; }
   async sendDayBatch(idx: number[], moves: Record<number, DayMove>) {
     const inp = fhevm.createEncryptedInput(this.addr, this.op.address);
-    for (const i of idx) inp.addBool(!!moves[i]?.botch).add8(moves[i]?.candles ?? 0).add8(moves[i]?.slate ?? NONE).addBool(!!moves[i]?.join);
+    for (const i of idx) inp.addBool(!!moves[i]?.botch).add8(moves[i]?.candles ?? 0).add8(moves[i]?.slate ?? NONE).addBool(!!moves[i]?.join).add16(moves[i]?.earned ?? 0).add8(moves[i]?.order ?? 0);
     const e = await inp.encrypt();
     for (const [k, i] of idx.entries()) {
-      const h = e.handles.slice(4 * k, 4 * k + 4);
-      this.track("submitDayFor", await (await this.c.connect(this.op).submitDayFor(this.id, i, h[0], h[1], h[2], h[3], e.inputProof)).wait());
+      const h = e.handles.slice(6 * k, 6 * k + 6);
+      this.track("submitDayFor", await (await this.c.connect(this.op).submitDayFor(this.id, i, h[0], h[1], h[2], h[3], h[4], h[5], e.inputProof)).wait());
     }
   }
   async sendNightBatch(idx: number[], moves: Record<number, NightMove>) {
@@ -97,8 +97,10 @@ export class Table {
       .add8(m.candles ?? 0)
       .add8(m.slate ?? NONE)
       .addBool(!!m.join)
+      .add16(m.earned ?? 0)
+      .add8(m.order ?? 0)
       .encrypt();
-    const tx = await this.c.connect(this.seats[i]).submitDay(this.id, e.handles[0], e.handles[1], e.handles[2], e.handles[3], e.inputProof);
+    const tx = await this.c.connect(this.seats[i]).submitDay(this.id, e.handles[0], e.handles[1], e.handles[2], e.handles[3], e.handles[4], e.handles[5], e.inputProof);
     this.track("submitDay", await tx.wait());
   }
   /** A finished room task: the contract rolls for a relic. Returns what seat i found (0 = nothing), read with i's key. */
@@ -106,6 +108,8 @@ export class Table {
     this.track("searchRoom", await (await this.c.connect(this.seats[i]).searchRoom(this.id, score)).wait());
     return this.found(i);
   }
+  async purse(i: number) { return Number(await fhevm.userDecryptEuint(FhevmType.euint16, await this.c.purseHandle(this.id, i), this.addr, this.seats[i])); }
+  async bag(i: number) { return Number(await fhevm.userDecryptEuint(FhevmType.euint8, await this.c.bagHandle(this.id, i), this.addr, this.seats[i])); }
   async found(i: number, as = this.seats[i]) {
     return Number(await fhevm.userDecryptEuint(FhevmType.euint8, await this.c.foundHandle(this.id, i), this.addr, as));
   }

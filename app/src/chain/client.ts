@@ -9,7 +9,7 @@ export type ChainInfo = {
   network: string; chainId: number; rpc?: string; hollowmere: string
   fhevm: { gatewayChainId: number; ACLAddress: string; KMSVerifierAddress: string; InputVerifierAddress: string } | null
 }
-export type DayMove = { botch?: boolean; candles?: number; slate?: number | null; join?: boolean }
+export type DayMove = { botch?: boolean; candles?: number; slate?: number | null; join?: boolean; earned?: number; order?: number } // earned: today's coins; order: items to buy | used up << 4
 export type NightMove = { blade?: number | null; vigil?: number | null; letter?: number | null; spare?: boolean } // spare: the blade is a kill without candles (sent as SPARE + seat)
 export type DayResult = { banished: number | null; botches: number; over: Winner; tx?: string } // tx: the proof's transaction
 export type NightResult = { victim: number | null; held: boolean; over: Winner; tx?: string }
@@ -39,7 +39,8 @@ const inNode = typeof (globalThis as { process?: { versions?: { node?: string } 
 /** One plaintext to encrypt: 'b' a bool, '8' a uint8. */
 export type Op = ['b', boolean] | ['8', number] | ['16', number]
 export type Encrypted = { handles: Uint8Array[]; inputProof: Uint8Array }
-const dayOps = (m: DayMove): Op[] => [['b', !!m.botch], ['8', Math.max(0, Math.min(255, m.candles ?? 0))], ['8', m.slate ?? NONE], ['b', !!m.join]]
+const dayOps = (m: DayMove): Op[] => [['b', !!m.botch], ['8', Math.max(0, Math.min(255, m.candles ?? 0))], ['8', m.slate ?? NONE], ['b', !!m.join],
+  ['16', Math.max(0, Math.min(65535, m.earned ?? 0))], ['8', (m.order ?? 0) & 255]]
 const nightOps = (m: NightMove): Op[] => [['8', m.blade ?? NONE], ['8', m.vigil ?? NONE], ['8', m.letter ?? NONE]]
 
 /** Build an input and its proof (the slow part: ~20 s of CPU on Sepolia, almost nothing on the local mock). */
@@ -156,6 +157,8 @@ export class Seat {
     return Number((await this.decrypt([h]))[h] ?? 0)
   }
   /** The relic in your pocket now (a Ward that turned a blade is gone). */
+  /** Your coins and bag as the contract holds them (sealed: only your key reads them). */
+  async myPurse() { const s = await this.seatOf(), [p, b] = [await this.c.purseHandle(this.id, s), await this.c.bagHandle(this.id, s)], r = await this.decrypt([p, b]); return { coins: Number(r[p] ?? 0), bag: Number(r[b] ?? 0) } }
   async myRelic() { const h = await this.c.relicHandle(this.id, await this.seatOf()); return Number((await this.decrypt([h]))[h] ?? 0) }
 
   /** Your own input: on a worker thread in the browser on Sepolia, right here otherwise. */
@@ -166,7 +169,7 @@ export class Seat {
 
   async sendDay(m: DayMove = {}) {
     const e = await this.encrypt(dayOps(m))
-    await this.padded('submitDay', [this.id, e.handles[0], e.handles[1], e.handles[2], e.handles[3], e.inputProof])
+    await this.padded('submitDay', [this.id, ...e.handles.slice(0, 6), e.inputProof])
   }
   async sendNight(m: NightMove = {}) {
     const e = await this.encrypt(nightOps(m))
@@ -187,7 +190,7 @@ export class Seat {
   async sendDayFor(moves: [number, DayMove][], after?: Promise<unknown>) {
     const e = await this.encrypt(moves.flatMap(([, m]) => dayOps(m))), h = e.handles
     await after // this wallet's own earlier transaction (its relic roll) must take its nonce first
-    return this.burst('submitDayFor', moves.map(([seat], k) => [this.id, seat, h[4 * k], h[4 * k + 1], h[4 * k + 2], h[4 * k + 3], e.inputProof]))
+    return this.burst('submitDayFor', moves.map(([seat], k) => [this.id, seat, ...h.slice(6 * k, 6 * k + 6), e.inputProof]))
   }
   async sendNightFor(moves: [number, NightMove][], after?: Promise<unknown>) {
     const e = await this.encrypt(moves.flatMap(([, m]) => nightOps(m))), h = e.handles

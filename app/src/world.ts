@@ -87,7 +87,7 @@ export const ROOMS: RoomDef[] = [
     [s('statue', 0, 0), s('statue', 15, 0), f('runner', 0, 2, 16, 1), s('bench', 2, 4, 2, 1), s('bench', 12, 4, 2, 1), f('curtain', 1, -1), f('curtain', 14, -1)]),
   room('library', 1, 43, 1, 16, 13, 'Library', 'book', ['#3a2a1c', '#40301f'], ['shelf', 3, 0, 7, 1, 'Search the shelves'],
     [s('bookcase', 0, 8, 1, 4), s('bookcase', 15, 3, 1, 5), f('rug', 3, 4, 9, 5), s('desk', 6, 6, 3, 1), s('globe', 2, 11), s('chair', 10, 9),
-      s('candelabra', 14, 12), f('secretcase', 15, -1), f('papers', 7, 9, 2, 1), f('books', 12, 1)]),
+      s('candelabra', 14, 12), f('secretcase', 11, -1), f('papers', 7, 9, 2, 1), f('books', 12, 1)]),
   // the Great Stair's core: left arm up to the upper floor, right arm down to the cellars, the cage lift between
   room('stairhall', 1, 22, 7, 16, 12, 'Grand Stair Hall', 'stairs', ['#2b2830', '#302c36'], ['gclock', 15, 0, 1, 1, ''],
     [f('archwindow', 5, -1, 6, 1), s('cagetop', 7, 5, 2, 1), f('chandelier', 5, 9, 6, 2), s('statue', 0, 11), s('statue', 15, 11), s('plant', 0, 0)]),
@@ -104,7 +104,7 @@ export const ROOMS: RoomDef[] = [
       f('stained', 1, -1), f('stained', 13, -1), f('fresco', 6, -1, 4, 1)]),
   room('garden', 1, 43, 30, 8, 9, 'Rose Cloister', 'rose', ['#1f3322', '#233826'], ['knight', 3, 3, 2, 3, 'Place a rose in the knight’s gauntlet (5 coins)'],
     [s('rosebush', 0, 0), s('rosebush', 7, 0), s('rosebush', 0, 8), s('rosebush', 7, 8), f('roses', 1, 7, 6, 1), f('path', 1, 1, 6, 1)], true),
-  room('well', 1, 52, 30, 7, 9, 'Courtyard Well', 'bucket', ['#2c2f2a', '#31342e'], ['well', 2, 3, 2, 2, 'Crank up the bucket'],
+  room('well', 1, 52, 30, 7, 9, 'Courtyard Well', 'bucket', ['#2c2f2a', '#31342e'], ['well', 2, 3, 2, 2, ''],
     [s('barrel', 0, 0), s('crate', 6, 0), f('hay', 0, 7, 2, 1), f('puddle', 5, 5), f('ladder', 4, 7)], true),
 
   // ======== 2 · upper floor
@@ -118,7 +118,7 @@ export const ROOMS: RoomDef[] = [
   room('music', 2, 1, 29, 16, 10, 'Music Room', 'note', ['#2e2228', '#33262c'], ['organ', 5, 0, 6, 1, 'Play the organ'],
     [s('harp', 13, 3), s('chair', 2, 3), f('rug', 5, 3, 6, 4), s('candelabra', 15, 9), f('skull', 12, -1)]),
   room('landing2', 2, 22, 7, 16, 12, 'Balcony', 'stairs', ['#2b2830', '#302c36'], ['plaque', 9, 10, 2, 1, 'Read the notice'],
-    [s('cagetop', 7, 5, 2, 1), s('statue', 15, 11)]),
+    [s('cagetop', 7, 5, 2, 1), s('statue', 15, 0)]),
   // an open-air colonnade over the flooded lake: ten pillars ring a brass weather station
   room('bath', 2, 22, 20, 16, 19, 'Rain Loggia', 'drop', ['#2a3238', '#2e363c'], ['station', 7, 8, 2, 2, 'Wipe the rain off the barometer'],
     [...[[1, 0], [5, 0], [10, 0], [14, 0], [1, 18], [5, 18], [10, 18], [14, 18], [1, 5], [14, 5], [1, 12], [14, 12]].map(([x, y]) => s('pillar', x, y)),
@@ -157,14 +157,16 @@ export const ROOMS: RoomDef[] = [
     [s('gargoyle', 0, 0), s('gargoyle', 0, 37), s('gargoyle', 36, 37), f('flag', 6, -1), f('flag', 28, -1), s('brazier', 1, 10)], true),
   room('wing', 3, GX, GY, 31, 32, 'Guest Wing', 'bed', ['#2f2633', '#342a38'], ['chambers', 25, 17, 3, 1, 'Pick a guest’s drawer lock'],
     [...garret(), s('cagetop', 25, 8, 2, 1), f('runner', 0, 5, 31, 1), f('runner', 0, 26, 31, 1), f('runner', 13, 0, 3, 32)]),
-  room('turret', 3, 43, 1, 7, 6, 'Turret', 'dagger', ['#2a1d33', '#2f2139'], ['altar', 2, 2, 3, 1, 'The ritual altar'],
-    [f('rug', 1, 1, 5, 3), s('candelabra', 6, 0), s('candelabra', 6, 5), f('bones', 0, 5)]),
-  room('clock', 3, 43, 8, 7, 6, 'Clock Room', 'clock', ['#2e2a22', '#332e26'], ['clockface', 1, 0, 5, 1, 'Mesh the clock gears'],
-    [f('gears', 0, 2, 2, 2), f('gears', 5, 3, 2, 2), f('pendulum', 3, 2, 1, 2)]),
-  room('belltower', 3, 51, 1, 8, 13, 'Bell Tower', 'bell', ['#2c2a26', '#312e2a'], ['bell', 2, 0, 4, 2, 'Pull the rope on the swing'],
-    [f('beams', 0, -1, 8, 1), f('rope', 1, 3), s('crate', 0, 12), s('crate', 7, 12), f('feathers', 4, 6)]),
-  room('rookery', 3, 43, 19, 16, 10, 'Rookery', 'feather', ['#24242a', '#28282e'], ['perch', 6, 0, 4, 1, 'Catch the raven with the note'],
-    [s('birdcage', 0, 3), s('birdcage', 15, 3), s('birdcage', 0, 8), f('feathers', 7, 4, 2, 2), f('raven', 9, 8)]),
+  // the Turret: the Hollow's hall, the whole north-east block. Three ways in, none of them for Keepers: the bookcase
+  // from the Library, a locked door off the east hall, and a locked door off the cross hall to the south
+  room('turret', 3, 43, 1, 9, 13, 'Turret', 'dagger', ['#2a1d33', '#2f2139'], ['altar', 3, 3, 3, 1, 'The ritual altar'],
+    [f('rug', 1, 2, 7, 5), s('candelabra', 0, 0), s('candelabra', 8, 0), s('candelabra', 0, 12), s('candelabra', 8, 12), s('bench', 1, 8, 3, 1), s('bench', 5, 8, 3, 1), f('bones', 1, 11), f('secretcase', 4, -1)]),
+  room('belltower', 3, 53, 1, 6, 13, 'Bell Tower', 'bell', ['#2c2a26', '#312e2a'], ['bell', 1, 0, 4, 2, 'Pull the rope on the swing'],
+    [f('beams', 0, -1, 6, 1), f('rope', 1, 3), s('crate', 0, 12), s('crate', 5, 12), f('feathers', 3, 6)]),
+  room('rookery', 3, 43, 19, 9, 10, 'Rookery', 'feather', ['#24242a', '#28282e'], ['perch', 3, 0, 4, 1, ''],
+    [s('birdcage', 0, 3), s('birdcage', 8, 3), s('birdcage', 0, 8), f('feathers', 4, 4, 2, 2), f('raven', 6, 8)]),
+  room('clock', 3, 53, 19, 6, 10, 'Clock Room', 'clock', ['#2e2a22', '#332e26'], ['clockface', 1, 0, 4, 1, 'Set the stopped clock'],
+    [f('gears', 0, 3, 2, 2), f('gears', 4, 5, 2, 2), f('pendulum', 3, 2, 1, 2)]),
   room('observatory', 3, 43, 30, 8, 9, 'Observatory', 'star', ['#161c33', '#1a2140'], ['telescope', 3, 3, 2, 2, 'Join the constellation'],
     [f('starrug', 0, 1, 8, 7), s('globe', 0, 0), s('desk', 6, 0, 2, 1), s('books', 0, 8), f('papers', 6, 8)]),
   room('landing3', 3, 52, 30, 7, 9, 'Tower Landing', 'stairs', ['#26242c', '#2a2830'], ['plaque', 4, 8, 2, 1, 'Read the notice'],
@@ -195,7 +197,7 @@ const DRESS: Partial<Record<Area, D[]>> = {
   parlour: [f('goblet', 7, 3), f('booksstack', 13, 5), f('candlestub', 1, 4), f('logs', 10, 1)],
   linen: [f('washline', 2, 1, 4, 1), s('mangle', 12, 0), s('tub', 12, 7), f('shelf2', 12, -1, 3, 1), f('soapsuds', 9, 6)],
   music: [s('piano', 1, 7, 3, 2), f('sheetmusic', 7, 7, 2, 1), f('lute', 14, 0), f('portrait', 1, -1), f('violin', 13, -1), f('candlestub', 10, 8)],
-  landing2: [f('portrait', 1, -1), f('portrait', 14, -1), f('rug', 5, 10, 4, 1), s('bench', 0, 10, 2, 1), s('bench', 14, 10, 2, 1), s('plant', 0, 0)],
+  landing2: [f('portrait', 1, -1), f('portrait', 14, -1), f('rug', 5, 10, 4, 1), s('bench', 1, 3, 2, 1), s('plant', 0, 0)],
   bath: [s('urn', 7, 14), f('lilies', 3, 10), f('lilies', 12, 3), s('bench', 4, 17, 2, 1), s('bench', 10, 17, 2, 1)],
   study: [f('portrait', 3, -1), f('map', 10, -1, 2, 1), s('chair', 1, 1), f('papers', 10, 10, 2, 1), f('booksstack', 12, 3), f('inkspill', 5, 6)],
   armory: [f('shield', 12, -1), f('swords', 13, -1), f('shield', 14, -1), s('weaponrack', 15, 4, 1, 2), s('grindstone', 3, 8), f('target', 6, -1)],
@@ -209,10 +211,10 @@ const DRESS: Partial<Record<Area, D[]>> = {
   wine: [f('mushrooms', 2, 12), f('rats', 6, 14), f('winespill', 9, 15), f('bottles', 12, 19)],
   tunnels: [f('bones', 8, 1), f('mushrooms', 18, 5), f('lanternhook', 10, -1), f('mushrooms', 30, 1), f('footprints', 24, 3, 4, 1), f('straw', 2, 1, 2, 1)],
   battlements: [f('banner', 10, -1), f('banner', 24, -1)],
-  turret: [f('runes', 1, 3, 5, 2), f('blackwax', 3, 4), f('candlestub', 0, 3)],
-  clock: [f('cogs', 3, 5), f('oilcan', 6, 5)],
+  turret: [f('runes', 2, 5, 5, 2), f('blackwax', 4, 6), f('candlestub', 0, 6)],
+  clock: [f('cogs', 2, 7), f('oilcan', 4, 8)],
   belltower: [f('feathers', 1, 9, 2, 2)],
-  rookery: [f('nest', 13, 1), f('nest', 2, 1), f('droppings', 8, 7, 3, 2)],
+  rookery: [f('nest', 7, 1), f('nest', 1, 1), f('droppings', 4, 6, 3, 2)],
   observatory: [f('starchart', 2, -1, 2, 1), f('papers', 2, 6)],
   landing3: [f('portrait', 2, -1), f('web', 0, -1)],
 }
@@ -224,7 +226,7 @@ DRESS.observatory!.push(s('tarottable', 6, 6))
 DRESS.landing0!.push(f('sitskel', 5, 6))
 DRESS.crypt!.push(s('boneking', 7, 0, 2, 1))
 DRESS.garden!.push(f('mossknight', 1, 5, 2, 1))
-DRESS.turret!.push(f('tarotframe', 1, -1), f('tarotframe', 5, -1))
+DRESS.turret!.push(f('tarotframe', 2, -1), f('tarotframe', 6, -1))
 DRESS.dining!.push(f('tarotframe', 14, -1))
 DRESS.parlour!.push(s('teapot', 8, 3)) // on the desk
 DRESS.cistern!.push(f('drownedbell', 10, 5, 2, 1), f('sluice', 7, -1, 2, 1)) // the Flood's cellar station is the sluice wheel
@@ -264,7 +266,7 @@ export const LINKS: Link[] = [
   ...[54, 55].flatMap(x => [L(2, x, 33, x, 35, 'stair', `spiral${x}`), L(3, x, 34, x, 32, 'stair', `spiral${x}`)]),
   L(1, 56, 37, 56, 36, 'stair', 'ladder'), L(0, 56, 37, 55, 37, 'stair', 'ladder'),
   ...[0, 1, 2, 3].flatMap(f => [29, 30].map(x => L(f, x, 13, x, 14, 'lift', 'lift'))),
-  L(1, 58, 1, 57, 1, 'secret', 'bookcase'), L(3, 43, 1, 44, 1, 'secret', 'bookcase'),
+  L(1, 54, 1, 54, 2, 'secret', 'bookcase'), L(3, 47, 1, 47, 2, 'secret', 'bookcase'),
   // Hollow passages (like vents): a floor hatch anyone can see, only the Hollow can open. Each joins two far-apart rooms.
   L(1, 15, 26, 14, 26, 'secret', 'hole-priest'), L(1, 44, 20, 45, 20, 'secret', 'hole-priest'), // Kitchen ↔ Chapel
   L(1, 2, 30, 3, 30, 'secret', 'hole-crypt'), L(0, 57, 27, 56, 27, 'secret', 'hole-crypt'), // Dining Room ↔ Crypt
@@ -328,21 +330,20 @@ const DOORS: [number, number, number, 'h' | 'v'][] = [
   [1, 21, 2, 'v'], [1, 38, 2, 'v'], [1, 28, 6, 'h'], [1, 21, 15, 'v'], [1, 38, 15, 'v'], [1, 28, 19, 'h'], [1, 21, 24, 'v'], [1, 38, 24, 'v'], [1, 21, 34, 'v'], [1, 38, 34, 'v'],
   [1, 42, 6, 'v'], [1, 49, 14, 'h'], [1, 42, 15, 'v'], [1, 45, 18, 'h'], [1, 42, 22, 'v'], [1, 42, 33, 'v'], [1, 51, 33, 'v'],
   // upper
-  [2, 18, 6, 'h'], [2, 28, 6, 'h'], [2, 38, 2, 'v'], [2, 17, 9, 'v'], [2, 4, 14, 'h'], [2, 17, 15, 'v'], [2, 4, 18, 'h'], [2, 17, 22, 'v'],
+  [2, 18, 6, 'h'], [2, 24, 6, 'h'], [2, 38, 2, 'v'], [2, 17, 9, 'v'], [2, 4, 14, 'h'], [2, 17, 15, 'v'], [2, 4, 18, 'h'], [2, 17, 22, 'v'],
   [2, 4, 28, 'h'], [2, 17, 33, 'v'], [2, 21, 15, 'v'], [2, 38, 15, 'v'], [2, 28, 19, 'h'], [2, 21, 24, 'v'], [2, 38, 24, 'v'], [2, 21, 34, 'v'], [2, 38, 34, 'v'],
   [2, 42, 6, 'v'], [2, 49, 14, 'h'], [2, 42, 15, 'v'], [2, 45, 18, 'h'], [2, 42, 22, 'v'], [2, 42, 33, 'v'],
   // cellars
   [0, 17, 6, 'v'], [0, 4, 14, 'h'], [0, 17, 15, 'v'], [0, 21, 2, 'v'], [0, 38, 2, 'v'], [0, 28, 6, 'h'], [0, 21, 15, 'v'], [0, 38, 15, 'v'], [0, 28, 19, 'h'], [0, 28, 31, 'h'], [0, 21, 24, 'v'],
   [0, 42, 6, 'v'], [0, 49, 14, 'h'], [0, 42, 15, 'v'], [0, 45, 18, 'h'], [0, 42, 22, 'v'], [0, 4, 18, 'h'], [0, 17, 25, 'v'], [0, 17, 34, 'v'], [0, 21, 34, 'v'], [0, 39, 31, 'h'],
   // tower
-  [3, 18, 3, 'h'], [3, 3, 19, 'v'], [3, 18, 36, 'h'], [3, 35, 19, 'v'], [3, 3, 8, 'v'], [3, 35, 8, 'v'], [3, 3, 29, 'v'], [3, 35, 29, 'v'], [3, 38, 19, 'v'], [3, 42, 15, 'v'], [3, 42, 10, 'v'], [3, 53, 14, 'h'],
+  [3, 18, 3, 'h'], [3, 3, 19, 'v'], [3, 18, 36, 'h'], [3, 35, 19, 'v'], [3, 3, 8, 'v'], [3, 35, 8, 'v'], [3, 3, 29, 'v'], [3, 35, 29, 'v'], [3, 38, 19, 'v'], [3, 42, 15, 'v'], [3, 54, 14, 'h'], [3, 54, 18, 'h'], [3, 52, 23, 'v'],
   [3, 45, 18, 'h'], [3, 42, 22, 'v'], [3, 42, 33, 'v'], [3, 51, 33, 'v'],
 ]
 /** The three-wide doorways, each as its own tiles (the Hollow can bar one shut). */
 export const doorways: { x: number; y: number }[][] = DOORS.map(([f, x, y, d]) => [0, 1, 2].map(i => ({ x: f * FW + x + (d === 'h' ? i : 0), y: y + (d === 'v' ? i : 0) })))
 for (const w of doorways) for (const t of w) { grid[idx(t.x, t.y)] = FLOOR; areaGrid[idx(t.x, t.y)] = null; doorTiles.push(t) }
-grid[idx(3 * FW + 42, 3)] = LOCKED // the Turret door
-doorTiles.push({ x: 3 * FW + 42, y: 3 })
+for (const [x, y] of [[42, 3], [47, 14]]) { grid[idx(3 * FW + x, y)] = LOCKED; doorTiles.push({ x: 3 * FW + x, y }) } // the Turret doors
 
 for (const r of ROOMS) {
   for (const o of r.decos) if (o.solid) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) grid[idx(x, y)] = DECO

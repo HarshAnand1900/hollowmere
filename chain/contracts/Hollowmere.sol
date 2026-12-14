@@ -52,6 +52,10 @@ contract Hollowmere is ZamaEthereumConfig {
         euint8[MAX_SEATS] lit; // your last Lantern reading: 0 no Lantern in your pocket, 1 a Keeper, 2 Hollow
         euint8[MAX_SEATS] spirit; // your Séance answer: 0 refused (not 1-3 guests), 1 none of them Hollow, 2 at least one
         uint8[MAX_SEATS] searches; // searches today (public: everyone searches, Hollow too)
+        euint16[MAX_SEATS] purse; // your coins, readable by you alone
+        euint8[MAX_SEATS] bag; // what you bought (item bits), readable by you alone
+        euint8 arms; // daggers and poisons the Hollow hold between them (a kill by day spends one)
+        euint8[4] stock; // the Steward's shelf: shields, antidotes, daggers, poisons left. Nobody can count it down to a buyer
         bytes32[] pending; // handles awaiting public decryption, in order
     }
 
@@ -62,6 +66,14 @@ contract Hollowmere is ZamaEthereumConfig {
     ///         At most SPARES a game; a vigil or a Ward can't stop it (the victim fell in daylight).
     uint8 public constant SPARE = 32;
     uint8 public constant SPARES = 2;
+    /// @notice The Steward's shop, on chain. Item bits in a seat's encrypted bag. A dagger or poison (Hollow only) is what
+    ///         lets a SPARE blade count: a kill by day must be paid for. A shield in the bag turns the ritual like a Ward.
+    uint8 public constant SHIELD = 1;
+    uint8 public constant ANTIDOTE = 2;
+    uint8 public constant DAGGER = 4;
+    uint8 public constant POISON = 8;
+    function price(uint8 k) public pure returns (uint16) { return [uint16(20), 15, 40, 30][k]; }
+    function shelf(uint8 k) public pure returns (uint8) { return [uint8(3), 2, 1, 1][k]; }
     /// @notice Public odds: a room task scored s (0 failed .. 3 perfect) finds a relic with chance RELIC_ODDS[s]/256.
     ///         Each kind is equally likely. Anyone can check these; only the finder learns the result.
     function relicOdds(uint8 score) public pure returns (uint8) { return [0, 32, 80, 128][score > 3 ? 3 : score]; }
@@ -121,6 +133,17 @@ contract Hollowmere is ZamaEthereumConfig {
         G.letterOk = FHE.asEbool(false);
         G.letterUsedE = FHE.asEbool(false);
         G.spares = FHE.asEuint8(SPARES);
+        for (uint8 k = 0; k < 4; k++) { G.stock[k] = FHE.asEuint8(shelf(k)); FHE.allowThis(G.stock[k]); }
+        G.arms = FHE.asEuint8(0);
+        FHE.allowThis(G.arms);
+        for (uint8 i = 0; i < n; i++) {
+            G.purse[i] = FHE.asEuint16(0);
+            G.bag[i] = FHE.asEuint8(0);
+            FHE.allowThis(G.purse[i]);
+            FHE.allow(G.purse[i], seats[i]);
+            FHE.allowThis(G.bag[i]);
+            FHE.allow(G.bag[i], seats[i]);
+        }
         FHE.allowThis(G.letterOk);
         FHE.allowThis(G.letterUsedE);
         FHE.allowThis(G.spares);
@@ -184,16 +207,22 @@ contract Hollowmere is ZamaEthereumConfig {
     /// @param candles ritual candles you carried to the altar (counts only if you are Hollow, capped)
     /// @param slate the seat you chalk at the Round Table (NONE = blank)
     /// @param joinHollow your answer to a red letter (counts only if you received one)
+    /// @param earned coins you earned today (client-reported, like a task score; capped by its 16 bits)
+    /// @param order low 4 bits: items to buy; high 4 bits: items used up today (a shield that turned a dagger)
     function submitDay(
         uint256 id,
         externalEbool botch,
         externalEuint8 candles,
         externalEuint8 slate,
         externalEbool joinHollow,
+        externalEuint16 earned,
+        externalEuint8 order,
         bytes calldata proof
     ) external {
         Game storage G = g[id];
-        _day(id, G, _seatFor(id, G, Phase.Day), botch, candles, slate, joinHollow, proof);
+        uint8 me = _seatFor(id, G, Phase.Day);
+        _day(id, G, me, botch, candles, slate, joinHollow, proof);
+        _shop(G, me, earned, order, proof);
     }
 
     /// @notice An operator sends one seat's day. The bot runner encrypts every bot's move in ONE input (one proof)
@@ -205,10 +234,44 @@ contract Hollowmere is ZamaEthereumConfig {
         externalEuint8 candles,
         externalEuint8 slate,
         externalEbool joinHollow,
+        externalEuint16 earned,
+        externalEuint8 order,
         bytes calldata proof
     ) external {
         Game storage G = g[id];
-        _day(id, G, _seatAt(id, G, Phase.Day, seat), botch, candles, slate, joinHollow, proof);
+        uint8 me = _seatAt(id, G, Phase.Day, seat);
+        _day(id, G, me, botch, candles, slate, joinHollow, proof);
+        _shop(G, me, earned, order, proof);
+    }
+
+    /// @dev Under encryption: add today's coins, buy each ordered item you can afford, that is in stock, that you don't
+    ///      hold yet (a dagger or poison only if you are Hollow; a Keeper's order for one buys nothing and costs nothing),
+    ///      then drop what you used up. Nobody, the buyer's neighbours included, sees the purse, the bag or the shelf.
+    function _shop(Game storage G, uint8 me, externalEuint16 earned, externalEuint8 order, bytes calldata proof) private {
+        euint16 p = FHE.add(G.purse[me], FHE.fromExternal(earned, proof));
+        euint8 o = FHE.fromExternal(order, proof);
+        euint8 bag = G.bag[me];
+        for (uint8 k = 0; k < 4; k++) {
+            uint8 bit = uint8(1) << k;
+            ebool w = FHE.and(FHE.ne(FHE.and(o, bit), 0), FHE.eq(FHE.and(bag, bit), 0));
+            w = FHE.and(FHE.and(w, FHE.gt(G.stock[k], 0)), FHE.ge(p, price(k)));
+            if (bit >= DAGGER) {
+                w = FHE.and(w, G.hollow[me]);
+                G.arms = FHE.add(G.arms, FHE.asEuint8(w));
+            }
+            p = FHE.select(w, FHE.sub(p, price(k)), p);
+            G.stock[k] = FHE.select(w, FHE.sub(G.stock[k], 1), G.stock[k]);
+            bag = FHE.or(bag, FHE.select(w, FHE.asEuint8(bit), FHE.asEuint8(0)));
+            FHE.allowThis(G.stock[k]);
+        }
+        bag = FHE.and(bag, FHE.not(FHE.shr(o, 4))); // bookkeeping for your own view: the night already spent a blade from arms
+        FHE.allowThis(G.arms);
+        G.purse[me] = p;
+        G.bag[me] = bag;
+        FHE.allowThis(p);
+        FHE.allow(p, G.seat[me]);
+        FHE.allowThis(bag);
+        FHE.allow(bag, G.seat[me]);
     }
 
     function _day(
@@ -445,21 +508,15 @@ contract Hollowmere is ZamaEthereumConfig {
         _canClose(G, Phase.Night);
         (euint8 top, euint8 best, ebool tie) = _argmax(G, G.chalk);
         // a split chalk spares everyone, as a split slate does: no seat dies for its number
-        ebool spare = FHE.and(G.spareCall, FHE.gt(G.spares, 0));
+        ebool spare = FHE.and(FHE.and(G.spareCall, FHE.gt(G.spares, 0)), FHE.gt(G.arms, 0)); // a kill by day must have been paid for
         ebool ready = FHE.and(FHE.and(FHE.gt(best, 0), FHE.or(FHE.ge(G.altar, G.candleNeed), spare)), FHE.not(tie));
-        G.spares = FHE.select(FHE.and(ready, spare), FHE.sub(G.spares, 1), G.spares);
+        ebool spent = FHE.and(ready, spare);
+        G.spares = FHE.select(spent, FHE.sub(G.spares, 1), G.spares);
+        G.arms = FHE.select(spent, FHE.sub(G.arms, 1), G.arms);
         FHE.allowThis(G.spares);
+        FHE.allowThis(G.arms);
         ebool ritual = FHE.and(ready, FHE.not(spare)); // only the night's own blade can be turned
-        ebool held = FHE.asEbool(false);
-        for (uint8 i = 0; i < G.n; i++) {
-            if (G.alive & (uint16(1) << i) == 0) continue;
-            ebool here = FHE.and(FHE.eq(top, i), FHE.not(spare));
-            ebool ward = FHE.and(FHE.and(here, ritual), FHE.eq(G.relic[i], WARD)); // a Ward in the victim's pocket
-            held = FHE.or(held, FHE.or(FHE.and(here, G.guarded[i]), ward));
-            G.relic[i] = FHE.select(ward, FHE.asEuint8(0), G.relic[i]); // it shatters, used up (the holder sees it gone)
-            FHE.allowThis(G.relic[i]);
-            FHE.allow(G.relic[i], G.seat[i]);
-        }
+        ebool held = _turn(G, top, spare, ritual);
         ebool falls = FHE.and(ready, FHE.not(held));
         euint8 victim = FHE.select(falls, top, FHE.asEuint8(NONE));
         held = FHE.and(ready, held); // a vigil only "held" if a blade was coming
@@ -477,6 +534,25 @@ contract Hollowmere is ZamaEthereumConfig {
             FHE.allowThis(G.letterOk);
         }
         _publish(id, G, victim, FHE.asEuint8(held), status);
+    }
+
+    /// @dev What turns the night's blade at the chalked seat (a vigil, a Ward, else a bought shield; each used up).
+    function _turn(Game storage G, euint8 top, ebool spare, ebool ritual) private returns (ebool held) {
+        held = FHE.asEbool(false);
+        for (uint8 i = 0; i < G.n; i++) {
+            if (G.alive & (uint16(1) << i) == 0) continue;
+            ebool here = FHE.and(FHE.eq(top, i), FHE.not(spare));
+            ebool turn = FHE.and(here, ritual);
+            ebool ward = FHE.and(turn, FHE.eq(G.relic[i], WARD)); // a Ward in the victim's pocket
+            ebool shield = FHE.and(FHE.and(turn, FHE.not(ward)), FHE.ne(FHE.and(G.bag[i], SHIELD), 0));
+            held = FHE.or(held, FHE.or(FHE.and(here, G.guarded[i]), FHE.or(ward, shield)));
+            G.relic[i] = FHE.select(ward, FHE.asEuint8(0), G.relic[i]); // it shatters, used up (the holder sees it gone)
+            FHE.allowThis(G.relic[i]);
+            FHE.allow(G.relic[i], G.seat[i]);
+            G.bag[i] = FHE.select(shield, FHE.and(G.bag[i], ~SHIELD), G.bag[i]);
+            FHE.allowThis(G.bag[i]);
+            FHE.allow(G.bag[i], G.seat[i]);
+        }
     }
 
     function resolveNight(uint256 id, bytes calldata cleartexts, bytes calldata proof) external {
@@ -625,5 +701,7 @@ contract Hollowmere is ZamaEthereumConfig {
     function foundHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].found[seat]; }
     function spiritHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].spirit[seat]; }
     function litHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].lit[seat]; }
+    function purseHandle(uint256 id, uint8 seat) external view returns (euint16) { return g[id].purse[seat]; }
+    function bagHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].bag[seat]; }
     function pendingHandles(uint256 id) external view returns (bytes32[] memory) { return g[id].pending; }
 }

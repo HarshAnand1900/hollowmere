@@ -55,7 +55,7 @@ const NPC_DEFS: [NpcKind, string, string, Area, [Area, number][], [Area, number]
   ['boy', 'Drowned Boy', '#7a9aa8', 'wine', [['wine', 8], ['tunnels', 8], ['icehouse', 6]], [['tunnels', 6], ['cistern', 6], ['wine', 6], ['landing0', 5], ['icehouse', 5]], false, 65],
 ]
 
-export interface Pickup { kind: 'coin' | 'page' | 'candle' | 'gnome' | 'purse'; x: number; y: number; value: number; room?: Room; pry?: number }
+export interface Pickup { kind: 'coin' | 'page' | 'candle' | 'gnome' | 'purse'; x: number; y: number; value: number; room?: Room; pry?: number; sid?: number }
 /** Seconds of standing still on a coin purse to pry it loose: long enough to be seen doing it. */
 export const PRY = 2
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; col: string; size: number; text?: string; g: number }
@@ -63,7 +63,7 @@ interface Particle { x: number; y: number; vx: number; vy: number; life: number;
 /** Usable spots that aren't room tasks: the compass never points at them. */
 const DOOR_IDX = new Set(doorways.flat().map(d => idx(d.x, d.y)))
 const STAFF: Access = { open: () => true, secret: false } // staff use every door and stair, never the Hollow's passages
-const NOT_TASKS: string[] = ['hall', 'entrance', 'garden', 'wing', 'landing0', 'landing2', 'landing3', 'turret']
+const NOT_TASKS: string[] = ['hall', 'entrance', 'garden', 'wing', 'landing0', 'landing2', 'landing3', 'turret', 'well', 'rookery', 'cistern'] // the last three have no station
 const CONE = 0.62, SIGHT = 230 // a guest's sight cone after dark: half-angle (rad) and reach (px)
 const SPEED = 190, BOT_SPEED = 120, R = 13, LIGHT = 270, USE_DIST = 46
 const MINT = '#f2c14e', MINT_D = '#c98a2a', INK = '#140e08' // accent: candle gold
@@ -434,6 +434,7 @@ export class Scene {
 
   /** Bots walk to their (secret) rooms for the day, across floors, then drift back to the hall. */
   planDay(slots: (Room | null)[][], bellLen: number) {
+    this.sleepers.clear(); this.away.clear()
     for (const a of this.actors.values()) {
       if (a.isYou || a.hidden || this.remote.has(a.id)) continue
       // one leg per bell: stand in that bell's room until it rings, else loiter in the hall or garden
@@ -444,10 +445,16 @@ export class Scene {
   }
 
   /** Night: everyone goes to bed in the Guest Wing. */
+  /** Guests lying in bed tonight: drawn lying down under a blanket until they get up. */
+  sleepers = new Set<number>()
+  /** Out of bed tonight: their bed still shows a sleeper (pillows under the blanket), so an empty bed gives nobody away. */
+  away = new Set<number>()
   sleepAll() {
+    this.sleepers.clear(); this.away.clear()
     for (const a of this.actors.values()) {
       if (a.hidden) continue
       const s = bedSpot(a.id)
+      this.sleepers.add(a.id)
       Object.assign(a, { x: s.x, y: s.y, path: [], plan: [], wait: 0, moving: false })
     }
     this.sawAtNight.clear(); this.caughtBy.clear(); this.creepers.clear(); this.hiding = null
@@ -458,7 +465,7 @@ export class Scene {
   /** The Traitors creep from their beds to the Turret. */
   /** Hollow partners climb to the altar; once you are in the Turret, the late ones are already there. */
   toAltar(ids: number[], now = false) {
-    const r = ROOM.turret, spot = [[3, 1], [1, 1], [5, 1], [0, 3]] // behind the altar, facing whoever climbs the stair
+    const r = ROOM.turret, spot = [[4, 2], [2, 2], [6, 2], [1, 4]] // behind the altar, facing whoever climbs the stair
     ids.forEach((id, k) => {
       const a = this.actors.get(id)
       if (!a || a.hidden || a.isYou || this.remote.has(id)) return
@@ -469,22 +476,31 @@ export class Scene {
 
   creep(ids: number[]) {
     this.creepers = new Set(ids)
+    const spots = HIDES.filter(h => areaAt((h.x + 0.5) * T, (h.y + 0.5) * T) !== 'wing').map(h => ({ x: (h.x + 0.5) * T, y: (h.y + 0.5) * T }))
     for (const id of ids) {
       const a = this.actors.get(id)
-      if (!a || a.hidden || a.isYou || this.remote.has(id)) continue
-      a.plan = [{ area: 'turret', linger: 6 + this.rand() * 6 }, { area: 'wing', linger: 1e9, at: bedSpot(id) }] // and home again: watch which door they slip back into
+      if (!a || a.hidden || a.isYou || this.remote.has(id) || !spots.length) continue
+      // they were never seen leaving a door: the night finds them already out, hidden somewhere in the castle; to the altar, then into the dark again
+      const from = spots[Math.floor(this.rand() * spots.length)], to = spots[Math.floor(this.rand() * spots.length)]
+      this.slipOut(id, from.x, from.y)
+      a.plan = [{ area: 'turret', linger: 6 + this.rand() * 6 }, { area: (areaAt(to.x, to.y) ?? 'hall') as Area, linger: 1e9, at: to }]
       a.wait = 3 + this.rand() * 8
     }
   }
+  /** Out of bed before anyone stirred: standing somewhere else, their bed still showing a sleeper. */
+  slipOut(id: number, x: number, y: number) {
+    const a = this.actors.get(id)
+    if (!a) return
+    this.sleepers.delete(id); this.away.add(id)
+    Object.assign(a, { x, y, path: [], moving: false })
+    if (a.isYou) this.snapCam()
+  }
 
   /** Scatter today's coins (and maybe a diary page) on open floors, and light the ritual candles. */
-  scatter(coins: number, page: boolean, floors: number[], candles: Room[], purses: Room[] = []) {
+  scatter(strays: { id: number; room: Room; value: number }[], page: boolean, floors: number[], candles: Room[], purses: Room[] = []) {
     this.pickups = []; this.bodies = []
     for (const room of purses) { const p = randomPointIn(room, this.rand); this.pickups.push({ kind: 'purse', ...p, value: 0, room }) }
-    for (let i = 0; i < coins; i++) {
-      const p = randomPointIn(null, this.rand, floors[i % floors.length])
-      this.pickups.push({ kind: 'coin', x: p.x + (this.rand() - 0.5) * 20, y: p.y + (this.rand() - 0.5) * 20, value: 3 + Math.floor(this.rand() * 6) })
-    }
+    for (const c of strays) { const p = randomPointIn(c.room, this.rand); this.pickups.push({ kind: 'coin', ...p, value: c.value, room: c.room, sid: c.id }) }
     if (page) { const p = randomPointIn(null, this.rand, floors[Math.floor(this.rand() * floors.length)]); this.pickups.push({ kind: 'page', ...p, value: 0 }) }
     for (const room of candles) { const p = randomPointIn(room, this.rand); this.pickups.push({ kind: 'candle', ...p, value: 0, room }) }
     const gp = randomPointIn(null, this.rand, floors[Math.floor(this.rand() * floors.length)]) // Gnorbert hides somewhere new every day
@@ -510,11 +526,11 @@ export class Scene {
 
   // ---------------------------------------------------------------- effects
 
-  burst(x: number, y: number, kind: 'coins' | 'sparks' | 'smoke' | 'frost' | 'blood' | 'mint' | 'love', n = 16) {
-    const col = { coins: ['#f5d76f', '#c98a2a', '#fff1a8'], sparks: ['#fff1a8', '#ffb43a', MINT], smoke: ['#6a6470', '#4a4452', '#8a8490'], frost: ['#c9ffff', '#8ad8ff', '#ffffff'], blood: ['#ff5d6c', '#a3192e'], mint: [MINT, MINT_D, '#c9ffd9'], love: ['#ff7aa8', '#ff5d6c', '#ffd0e0'] }[kind]
+  burst(x: number, y: number, kind: 'coins' | 'silver' | 'sparks' | 'smoke' | 'frost' | 'blood' | 'mint' | 'love', n = 16) {
+    const col = { coins: ['#f5d76f', '#c98a2a', '#fff1a8'], silver: ['#dfe6ef', '#9aa6b4', '#ffffff'], sparks: ['#fff1a8', '#ffb43a', MINT], smoke: ['#6a6470', '#4a4452', '#8a8490'], frost: ['#c9ffff', '#8ad8ff', '#ffffff'], blood: ['#ff5d6c', '#a3192e'], mint: [MINT, MINT_D, '#c9ffd9'], love: ['#ff7aa8', '#ff5d6c', '#ffd0e0'] }[kind]
     for (let i = 0; i < n; i++) {
       const a = this.rand() * Math.PI * 2, sp = 60 + this.rand() * 160
-      this.parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'smoke' ? 60 : 140), life: 0, max: 0.6 + this.rand() * 0.7, col: col[i % col.length], size: kind === 'coins' ? 6 : 4, g: kind === 'smoke' ? -40 : 380 })
+      this.parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'smoke' ? 60 : 140), life: 0, max: 0.6 + this.rand() * 0.7, col: col[i % col.length], size: kind === 'coins' || kind === 'silver' ? 6 : 4, g: kind === 'smoke' ? -40 : 380 })
     }
   }
   floatText(x: number, y: number, text: string, col = MINT) {
@@ -706,7 +722,7 @@ export class Scene {
       if ((facing && d < SIGHT) || d < this.noise) { this.caughtBy.add(a.id); a.dx = (me.x - a.x) / d; a.dy = (me.y - a.y) / d; this.onSeen(a.id, true) }
     }
     let near: RoomDef | null = null
-    if (!me.hidden) for (const r of ROOMS) if (r.floor === this.floor && this.usable(r.id) && propDist(r, me.x, me.y) < USE_DIST) near = r
+    if (!me.hidden) for (const r of ROOMS) if (r.floor === this.floor && r.prop.verb && this.usable(r.id) && propDist(r, me.x, me.y) < USE_DIST) near = r // no verb: scenery, no station
     if (near !== this.near) { this.near = near; this.onNear(near) }
     let cur: Curio | null = null
     if (!near && !me.hidden && !this.ghost) {
@@ -1563,6 +1579,18 @@ export class Scene {
     return partners(link)[0].floor > f.floor ? toLink : -toLink
   }
 
+  /** A guest asleep: lying down, the blanket rising and falling, z's drifting up. */
+  private lying(c: CanvasRenderingContext2D, a: Actor, x: number, y: number) {
+    const w = (SW + 2) * 2, h = (SH + 2) * 2, breath = Math.sin(this.t * 1.6 + a.id) * 1.5
+    c.fillStyle = '#00000070'; c.beginPath(); c.ellipse(x, y + 10, h / 2, 6, 0, 0, 7); c.fill()
+    c.save(); c.translate(x, y + 2); c.rotate(-Math.PI / 2); c.drawImage(sprite(a.name, a.color, 0, true, true), -w / 2, -h / 2, w, h); c.restore()
+    c.fillStyle = a.color; c.globalAlpha = 0.9; c.fillRect(x - h / 2 + 12, y - 8 - breath, h - 16, 16 + breath); c.globalAlpha = 1
+    c.fillStyle = '#e8dcc0'; c.fillRect(x - h / 2 + 12, y - 8 - breath, 5, 16 + breath) // the folded sheet
+    c.fillStyle = '#00000044'; c.fillRect(x - h / 2 + 12, y + 6, h - 16, 2)
+    c.font = '700 11px Silkscreen, monospace'; c.fillStyle = '#8fd0ff'
+    for (let k = 0; k < 3; k++) { const q = (this.t * 0.5 + k / 3 + a.id * 0.13) % 1; c.globalAlpha = Math.sin(q * Math.PI) * 0.9; c.fillText(k === 2 ? 'Z' : 'z', x + 10 + q * 10 + k * 3, y - 14 - q * 26) }
+    c.globalAlpha = 1
+  }
   private drawActor(c: CanvasRenderingContext2D, a: Actor) {
     const x = Math.round(a.x), y = Math.round(a.y)
     const npc = 'kind' in a ? a as Npc : null
@@ -1583,6 +1611,8 @@ export class Scene {
       return
     }
     const ghost = a.isYou && this.ghost
+    if (a.moving && this.sleepers.delete(a.id)) this.away.add(a.id) // up and about: the bed keeps a lump
+    if (!npc && !ghost && this.night && this.sleepers.has(a.id)) return this.lying(c, a, x, y)
     const frame = a.moving ? 2 + (Math.floor(a.step * 9) % 4) : (Math.sin(this.t * 2.2 + a.id) > 0 ? 1 : 0)
     const blink = (this.t + a.id * 1.7) % 4 < 0.13
     const img = sprite(a.name, a.color, frame, blink, (this.night && !ghost && !npc) || npc?.kind === 'reaper')
@@ -1662,6 +1692,10 @@ export class Scene {
     if (lit) box(this.night ? '#ffcf7a' : '#ffcf7a66', dx + 10, d.south ? dy + 2 * T - 6 : dy + 4, T - 20, 3) // lamplight under the door
     const sx = dx - T * 0.4, sy = dy + T * 0.3 // a sconce beside the door
     box('#3a2a1a', sx - 3, sy, 6, 12); this.flame(c, sx, sy - 2, 0.6)
+    const who = this.actors.get(i), tag = `${i + 1}${who ? ' · ' + who.name.toUpperCase() : ''}` // a brass name plate on the corridor side
+    c.font = 'bold 9px monospace'; const pw = c.measureText(tag).width + 8, py = d.south ? wy - 14 : wy + T + 6
+    box('#3a2418', d.x - pw / 2 - 1, py - 1, pw + 2, 13); box(who?.isYou ? '#e8c25a' : '#c9a35a', d.x - pw / 2, py, pw, 11)
+    c.fillStyle = '#2a1a10'; c.textAlign = 'center'; c.fillText(tag, d.x, py + 9); c.textAlign = 'left'
   }
 
   private live(c: CanvasRenderingContext2D) {
@@ -2038,14 +2072,14 @@ export class Scene {
       const b = Math.sin(this.t * 4 + k.x) * 3
       if (k.kind === 'coin') {
         c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 8, 7, 3, 0, 0, 7); c.fill()
-        c.fillStyle = '#d6a83a'; c.beginPath(); c.ellipse(k.x, k.y - 2 + b, 7 * Math.abs(Math.cos(this.t * 3 + k.y)) + 1, 7, 0, 0, 7); c.fill()
-        c.fillStyle = '#fff1a8'; c.fillRect(k.x - 1, k.y - 5 + b, 2, 2)
+        c.fillStyle = '#aab4c2'; c.beginPath(); c.ellipse(k.x, k.y - 2 + b, 7 * Math.abs(Math.cos(this.t * 3 + k.y)) + 1, 7, 0, 0, 7); c.fill()
+        c.fillStyle = '#ffffff'; c.fillRect(k.x - 1, k.y - 5 + b, 2, 2)
       } else if (k.kind === 'purse') { // a leather purse wedged in a crack, a glint of gold; a ring fills while you pry it loose
         c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 8, 9, 3, 0, 0, 7); c.fill()
         c.fillStyle = '#6a4424'; c.fillRect(k.x - 7, k.y - 6, 14, 12); c.fillStyle = '#8a5a30'; c.fillRect(k.x - 5, k.y - 9, 10, 4)
         c.fillStyle = '#3a2414'; c.fillRect(k.x - 6, k.y - 7, 12, 2)
-        if (Math.sin(this.t * 3 + k.x) > 0.6) { c.fillStyle = '#fff1a8'; c.fillRect(k.x + 3, k.y - 4, 2, 2) }
-        if (k.pry) { c.strokeStyle = '#f2c14e'; c.lineWidth = 3; c.beginPath(); c.arc(k.x, k.y - 24, 7, -Math.PI / 2, -Math.PI / 2 + Math.min(1, k.pry / PRY) * Math.PI * 2); c.stroke() }
+        if (Math.sin(this.t * 3 + k.x) > 0.6) { c.fillStyle = '#ffffff'; c.fillRect(k.x + 3, k.y - 4, 2, 2) }
+        if (k.pry) { c.strokeStyle = '#dfe6ef'; c.lineWidth = 3; c.beginPath(); c.arc(k.x, k.y - 24, 7, -Math.PI / 2, -Math.PI / 2 + Math.min(1, k.pry / PRY) * Math.PI * 2); c.stroke() }
       } else if (k.kind === 'candle') {
         c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 10, 8, 3, 0, 0, 7); c.fill()
         c.fillStyle = '#7a1e2e'; c.fillRect(k.x - 4, k.y - 8, 8, 18)
@@ -2100,6 +2134,14 @@ export class Scene {
     }
     for (let i = 0; i < CHAMBERS; i++) if (i !== myRoom) this.chamberFront(c, i, fl, [...this.actors.values()].some(a => !a.hidden && !a.isYou && chamberAt(a.x, a.y) === i))
     list.sort((a, b) => a.isYou ? 1 : b.isYou ? -1 : a.y - b.y)
+    if (this.night) {
+      for (const id of this.away) { // every bed looks slept in: back in bed and still, they sleep again
+        const a = this.actors.get(id), b = bedSpot(id)
+        if (!a || a.hidden) continue
+        if (!a.moving && Math.hypot(a.x - b.x, a.y - b.y) < 10) { this.away.delete(id); this.sleepers.add(id); continue }
+        if (floorOf(b.x) === this.floor) this.lying(c, a, b.x, b.y)
+      }
+    }
     for (const a of list) if (a.seen > 0.02) { c.globalAlpha = a.seen * (a.isYou && this.hiding ? 0.3 : 1); this.drawActor(c, a); c.globalAlpha = 1 }
 
     for (const r of this.reacts) { // light shafts and rings from finished tasks

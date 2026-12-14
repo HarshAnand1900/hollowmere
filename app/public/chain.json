@@ -1,17 +1,8 @@
 {
-  "network": "localhost",
-  "chainId": 31337,
-  "rpc": "http://127.0.0.1:8545",
-  "hollowmere": "0xC0E2125587dDef9dE2443f404E891768Dea7d0CA",
-  "fhevm": {
-    "version": "0.4.2",
-    "chainId": 31337,
-    "gatewayChainId": 10901,
-    "ACLAddress": "0x50157CFfD6bBFA2DECe204a89ec419c23ef5755D",
-    "CoprocessorAddress": "0xe3a9105a3a932253A70F126eb1E3b589C643dD24",
-    "KMSVerifierAddress": "0xbE0E383937d564D7FF0BC3b46c51f0bF8d5C311A",
-    "InputVerifierAddress": "0x36772142b74871f255CbD7A3e89B401d3e45825f",
-    "relayerSignerAddress": "0xD2Ec74AF9FAE4C9bA4B11e83AEB0984950b71aB5"
-  },
-  "deployedAt": "2026-12-14T03:35:37.947Z"
+  "network": "sepolia",
+  "chainId": 11155111,
+  "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+  "hollowmere": "0xF169C618A5F511363B1c6e49890EA02EAe6D36f3",
+  "fhevm": null,
+  "deployedAt": "2026-12-14T08:43:38.340Z"
 }

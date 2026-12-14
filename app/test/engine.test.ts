@@ -307,7 +307,7 @@ test('AI minds: valid choices steer talk, slates and the blade; invalid ones cha
   g.mind(g.day, 'hollow', [], victim.id); assert.equal(g.mindKill, victim.id)
   g.mind(g.day - 1, 'hollow', [], sus.id); assert.equal(g.mindKill, victim.id) // a stale day's answer is dropped
   const r = g.vote(null)
-  if (r !== undefined && g.phase === 'night') assert.ok(g.altarVotes().every(v => v.target === victim.id))
+  if (r !== undefined && g.phase === 'night' && victim.alive) assert.ok(g.altarVotes().every(v => v.target === victim.id)) // a banished victim can't be the target
   assert.ok(!g.save().includes('undefined'))
 })
 
@@ -348,7 +348,7 @@ test('the Hollow minds’ victim dies on a ritual night (all-bot Hollow)', () =>
       if (d === 1 && victim && !g.players[victim.id].alive) break // banished at the table: the pick no longer stands
       g.night()
       if (d === 1 && victim && g.players[victim.id].alive === false) checked++
-      else if (d === 1 && victim && g.log.murdered !== null && !g.log.blocked && !g.recruited) assert.fail(`seed ${seed}: ${g.log.murdered} died, not ${victim.id}`)
+      else if (d === 1 && victim && g.log.murdered !== null && !g.log.blocked && !g.recruited && g.players[g.log.murdered].out?.how === 'murdered') assert.fail(`seed ${seed}: ${g.log.murdered} died, not ${victim.id}`)
     }
   }
   assert.ok(checked > 10, `only ${checked} ritual nights`)
@@ -378,7 +378,7 @@ test('your alibi: the truth goes unchallenged, a lie gets called out by a witnes
   const g = new Game(3, { chapter: 2 }); g.start(); g.beginDay()
   while (g.phase !== 'explore') { if (g.phase === 'mission') g.mission(0, false); else g.autoStep() }
   g.toTable()
-  const truth = [0, 1, 2, 3].map(b => g.log.mine[g.seat][b]?.[0] ?? null)
+  const truth = [0, 1, 2].map(b => g.log.mine[g.seat][b]?.[0] ?? null)
   assert.deepEqual(g.giveAlibi(truth), [])
 })
 
@@ -474,7 +474,7 @@ test('a bot line naming a guest who is not at this table is dropped', async () =
 
 test('you can catch a lie from what you saw yourself, not only from ledgers', () => {
   const g = new Game(7, { chapter: 1, seats: 7 }), me = g.seat
-  const slots = Array.from({ length: 7 }, () => [null, null, null, null] as (string | null)[])
+  const slots = Array.from({ length: 7 }, () => [null, null, null] as (string | null)[])
   slots[3][1] = 'kitchen'; slots[4][1] = 'wine' // at bell 2 the witness stood in the Kitchen, the accused in the Wine Cellar
   const log = { day: 1, slots, mine: Array.from({ length: 7 }, () => [[], [], [], []]), read: [], readTo: [], smudged: [] }
   ;(g as any).logs = [log]
@@ -633,4 +633,24 @@ test('the Hollow table: partners open with their chalk, and a named Keeper can s
     assert.ok(g.altarVotes().every(v => !g.players[v.target].traitor), 'never a partner')
   }
   assert.ok(tried > 10 && swayed / tried > 0.4, `partners follow your name often (${swayed}/${tried})`)
+})
+
+test('sealed shop: purses and bags ride in the day move, so the contract can always afford what the castle sold', async () => {
+  const { BIT, SHIELD_COST, DAGGER_COST } = await import('../src/engine.ts')
+  const g = new Game(11, { seats: 9, chapter: 1 }); g.start('hollow'); g.sealed = true; g.beginDay(); g.startDay()
+  const k = g.alive.find(p => !p.traitor && !p.isYou)!
+  g.you.coins = 100; k.coins = 25
+  assert.ok(g.buy('dagger'))
+  g.buys[k.id] = BIT.shield; k.coins -= SHIELD_COST; k.shield = true // as the bots' shop does it
+  assert.equal(g.stab(k.id), 'shielded')
+  const m = g.dayMoves({})
+  assert.deepEqual([m[g.seat].earned, m[g.seat].order], [100, BIT.dagger | (BIT.dagger << 4)], 'bought and used up the same day')
+  assert.deepEqual([m[k.id].earned, m[k.id].order], [25, BIT.shield | (BIT.shield << 4)])
+  assert.equal(g.chainCoins[g.seat], 100 - DAGGER_COST, 'the contract’s purse now matches your coins')
+  assert.equal(g.arms, 1, 'the contract still counts the dagger: harmless, it only lets a paid kill through')
+  assert.deepEqual(g.dayMoves({})[g.seat], { ...g.dayMoves({})[g.seat] }, 'asking again the same day changes nothing')
+  assert.equal(g.chainCoins[g.seat], 100 - DAGGER_COST)
+  g.you.coins += 30 // tomorrow's work
+  g.phase = 'night'; g.beginDay()
+  assert.equal(g.dayMoves({})[g.seat].earned, 30)
 })

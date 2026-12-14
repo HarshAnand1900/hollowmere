@@ -29,7 +29,7 @@ const say = (s: string) => { seen.push(s); console.log(s) }
 const nm = (id: number) => g.players[id].isYou ? 'you' : g.players[id].name
 const RULES = `You are playing Hollowmere, a social-deduction game in a castle (like Werewolf / The Traitors) against bots.
 Most guests are Keepers; a few are secretly Hollow. By day guests do room tasks (Keepers' tasks fill the castle's bar; a full bar wins it
-for the Keepers), and each room's ledger notes who stood in it at each of 4 bells. The Hollow fake tasks and carry red ritual candles to
+for the Keepers), and each room's ledger notes who stood in it at each of 3 bells. The Hollow fake tasks and carry red ritual candles to
 the Turret altar; with enough candles lit they kill one guest at night. At the Round Table everyone talks, then chalks a secret slate;
 the most-chalked guest is banished and their role stays sealed. Keepers win by banishing every Hollow (or filling the bar);
 the Hollow win when they equal the Keepers in number. Play to win, like a thoughtful human player.`
@@ -79,7 +79,7 @@ while (g.phase !== 'end' && guard++ < 200) {
     const rooms = openRooms(g.day, 1).filter(r => r !== 'wing' && g.canSearch(r))
     const lit = g.log.candles.filter(c => c.state === 'lit').map(c => ROOM_NAME[c.room])
     say(`Rooms open for tasks: ${rooms.map(r => ROOM_NAME[r]).join(', ')}. Red candles seen burning in: ${lit.join(', ') || 'none'}.`)
-    // The day is 4 bells and you can be in one room per bell, as on the site: a stop is where you stand when a bell rings
+    // The day is 3 bells and you can be in one room per bell, as on the site: a stop is where you stand when a bell rings
     // (the ledger writes you down), a task there if you have a torch, and that room's candle if one burns there.
     const d = await decide<{ stops: { room: string; task: boolean }[]; botch?: boolean; why: string }>(
       `Day ${g.day}: plan your 4 stops in order, one room per bell (walking takes the time). At each stop you may do a task (you have ${g.torches} torches today)` +
@@ -88,15 +88,15 @@ while (g.phase !== 'end' && guard++ < 200) {
       `{"stops": [{"room": room name${g.you.traitor ? ' or "Turret"' : ''}, "task": true|false}] (4 stops), ${g.you.traitor ? '"botch": true|false, ' : ''}"why": "one sentence"}`)
     const byName = (n: string) => (Object.keys(ROOM_NAME) as Room[]).find(r => ROOM_NAME[r].toLowerCase() === String(n).toLowerCase())
     let stops = (d?.stops ?? []).map(s => ({ room: g.you.traitor && /turret|altar/i.test(String(s.room)) ? 'turret' as const : byName(s.room), task: !!s.task }))
-      .filter((s): s is { room: Room | 'turret'; task: boolean } => !!s.room && s.room !== 'wing').slice(0, 4)
-    if (!stops.length) stops = g.shuffle(rooms).slice(0, 4).map(room => ({ room, task: true }))
+      .filter((s): s is { room: Room | 'turret'; task: boolean } => !!s.room && s.room !== 'wing').slice(0, 3)
+    if (!stops.length) stops = g.shuffle(rooms).slice(0, 3).map(room => ({ room, task: true }))
     if (d) say(`You plan: ${d.why}`)
     for (const s of stops) {
       if (s.room === 'turret') { // the altar: the site's walk through the bookcase and hatches
         const n = g.placeHeld()
         say(`- Bell ${g.bell + 1}: you slip up to the Turret and light ${n} candle${n === 1 ? '' : 's'}. The altar has ${g.lit} of ${g.candleNeed}.`)
         const gone = g.ringBell().length
-        say(`  The bell rings (${g.bell} of 4).${gone ? ` ${gone} candle${gone > 1 ? 's' : ''} vanished somewhere.` : ''}`)
+        say(`  The bell rings (${g.bell} of 3).${gone ? ` ${gone} candle${gone > 1 ? 's' : ''} vanished somewhere.` : ''}`)
         continue
       }
       g.here(s.room)
@@ -106,7 +106,7 @@ while (g.phase !== 'end' && guard++ < 200) {
       } else say(`- Bell ${g.bell + 1}: you stand in ${the(s.room)}.`)
       if (g.candle(s.room)) say(`  You ${g.you.traitor ? 'took' : 'snuffed'} the candle in ${the(s.room)}.`)
       const gone = g.ringBell().length
-      say(`  The bell rings (${g.bell} of 4).${gone ? ` ${gone} candle${gone > 1 ? 's' : ''} vanished somewhere.` : ''}`)
+      say(`  The bell rings (${g.bell} of 3).${gone ? ` ${gone} candle${gone > 1 ? 's' : ''} vanished somewhere.` : ''}`)
     }
     g.toTable()
   } else if (g.phase === 'table') {

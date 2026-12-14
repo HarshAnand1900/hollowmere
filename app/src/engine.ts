@@ -56,13 +56,13 @@ export interface Player {
   trait: string // what a guard glimpses of an attacker in the dark
 }
 
-export type Fx = 'coins' | 'clue' | 'shield' | 'trap' | 'item' | 'nothing' | 'candle'
+export type Fx = 'coins' | 'silver' | 'clue' | 'shield' | 'trap' | 'item' | 'nothing' | 'candle'
 export interface Finding { day: number; room: string; lines: string[]; fx: Fx; n?: number; names?: number[] }
 
 export interface DayLog {
   day: number
   visits: Room[][] // by player id
-  slots: (Room | null)[][] // by player id, by bell (0..3): where each guest stood at that bell
+  slots: (Room | null)[][] // by player id, by bell (0..BELLS-1): where each guest stood at that bell
   mine: Room[][][] // by person, by bell: rooms each human passed through
   smudged: string[] // 'room:bell' ledger lines a Hollow smeared
   read: Room[][] // by person: ledgers each human has read today
@@ -80,6 +80,7 @@ export interface DayLog {
   cost: VoteCost | null // what a failed vote cost the castle
   sealed: Room[] // rooms sealed today (a poor mission, or yesterday's failed vote)
   purses?: Room[] // coin purses still wedged somewhere today
+  strays?: { id: number; room: Room; value: number }[] // loose coins on room floors today, first come first served
   talk: { who: number; target: number; text: string; strong: boolean; ai?: boolean }[] // today's testimony (ai: written by the guest's AI mind)
   twist: Twist
   marked: number | null // the portrait the Traitors tilted (their intended victim)
@@ -100,11 +101,20 @@ export type Grade = 'excellent' | 'good' | 'poor' | 'failed'
 export interface MissionResult { name: string; gained: number; saboteurs: number; progress: number; goal: number; contributions: number; grade: Grade }
 export type VoteCost = 'sealed' | 'candle' | 'flood'
 export interface Memory { day: number; kind: 'searched' | 'accused' | 'defended' | 'challenged'; by: number; of: number }
-export const SHIELD_COST = 20, LANTERN_COST = 40, WISH_COST = 5, TORCH_COST = 10, SEAL_COST = 25, FORGE_COST = 15, POISON_COST = 30, DAGGER_COST = 40, ANTIDOTE_COST = 15
+export const SHIELD_COST = 20, WISH_COST = 5, TORCH_COST = 10, SEAL_COST = 25, FORGE_COST = 15, POISON_COST = 30, DAGGER_COST = 40, ANTIDOTE_COST = 15
 /** The Steward's stock for a whole game, shared by every guest: once it's gone, it's gone. */
 export const STOCK = { shield: 3, antidote: 2, dagger: 1, poison: 1 }
-/** Coin purses wedged in the rooms each day: few, and slow to pry loose, so items stay rare. */
-export const PURSES = 3, PURSE = 15
+/** The contract's item bits and prices (Hollowmere.sol SHIELD..POISON, price()). */
+export const BIT = { shield: 1, antidote: 2, dagger: 4, poison: 8 } as const
+const costOf = (bits: number) => (bits & 1 ? SHIELD_COST : 0) + (bits & 2 ? ANTIDOTE_COST : 0) + (bits & 4 ? DAGGER_COST : 0) + (bits & 8 ? POISON_COST : 0)
+/** The day's coins, shared by every guest (bots too), first come first served; nothing respawns until tomorrow.
+ *  Purses: wedged in rooms, 15 each, stand still to pry. Strays: loose coins on room floors, 3-8 each, walk over them.
+ *  Scaled to the table so each guest's share is about 15 a day: an antidote in a day, a dagger in about three. */
+export const PURSE = 15
+/** The bells of a day: each one records where every guest stands. */
+export const BELLS = 3
+export const pursesFor = (seats: number) => Math.ceil(seats * 0.6)
+export const straysFor = (seats: number) => seats
 export const TORCHES = 3
 export const CANDLES = 6
 const TAKE = 0.55, SNUFF = 0.25, BANDWAGON = 0.5
@@ -166,10 +176,15 @@ export class Game {
   spares = 2
   /** What the Hollow bots carry between them (a human Hollow's are in their own items). */
   botKit = { dagger: false, vial: false }
+  botKitBy = { dagger: -1, vial: -1 } // which bot Hollow bought the shared kit (the contract keeps it in their bag)
+  /** Sealed games: the contract's copy of each seat's purse and bag (by engine id), as this castle last sent them;
+   *  today's buys and used-up items (item bits, see BIT); the Hollow's daggers and poisons between them. */
+  chainCoins: number[] = []; chainBag: number[] = []; buys: number[] = []; drops: number[] = []; arms = 0
+  shopSent: { day: number; m: Record<number, { earned: number; order: number }> } | null = null
   /** The station a Hollow poisoned: the next Keeper to work it drinks it. */
   poisonedAt: Room | null = null
   poisonedBell = -1
-  milestone = 0 // Hoard milestones reached: 1 = half (Audit Seal), 2 = three quarters (Ward charm)
+  milestone = 0 // kept for old saves: the bar no longer hands out rewards
   newMilestone = 0
   ghostEyes = false
   coldSpot: number | null = null
@@ -272,6 +287,9 @@ export class Game {
     this.placedToday += n
     return n
   }
+  /** An item changed hands: bought (on chain at the next slate) or used up. */
+  private shop(id: number, item: keyof typeof BIT, used = false) { const l = used ? this.drops : this.buys; l[id] = (l[id] ?? 0) | BIT[item] }
+  private holds(id: number, item: keyof typeof BIT) { return !!(((this.chainBag[id] ?? 0) | (this.buys[id] ?? 0)) & ~(this.drops[id] ?? 0) & BIT[item]) }
   private kit(by: number) { return this.isHuman(by) ? this.L[by].items : this.botKit }
   /** Can a Hollow strike today (dagger or poison)? One kill a day without candles, and only while the contract has spares. */
   get canStrike() { return this.phase === 'explore' && !this.strike && this.spares > 0 }
@@ -282,11 +300,13 @@ export class Game {
     if (!this.canStrike || !a?.alive || !a.traitor || !kit?.dagger || !v?.alive || target === by) return null
     if (v.traitor) { if (this.isHuman(by)) this.as(by, () => this.known.add(target)); return null } // the blade refuses its own
     kit.dagger = false
+    this.shop(this.isHuman(by) ? by : this.botKitBy.dagger, 'dagger', true)
     if (v.shield) {
       v.shield = false
+      if (this.holds(target, 'shield')) this.shop(target, 'shield', true)
       if (this.isHuman(target)) this.as(target, () => this.note('Shield', [`A blade came at you by day, and your shield turned it. You saw the hand: ${a.isYou ? 'yours' : a.name}.`], 'shield'))
       else this.sus[target][by] += 5 // a Keeper bot who saw the blade will say so
-      this.strikes.push({ day: this.day, bell: Math.min(3, this.bell), room, victim: target, how: 'shielded' })
+      this.strikes.push({ day: this.day, bell: Math.min(BELLS - 1, this.bell), room, victim: target, how: 'shielded' })
       return 'shielded'
     }
     this.fall(target, 'stabbed', by, room)
@@ -296,7 +316,7 @@ export class Game {
   poisonStation(room: Room, by = this.seat) {
     const a = this.players[by], kit = a && this.kit(by)
     if (this.phase !== 'explore' || !a?.alive || !a.traitor || !kit?.vial || this.poisonedAt) return false
-    kit.vial = false; this.poisonedAt = room; this.poisonedBell = Math.min(3, this.bell)
+    kit.vial = false; this.shop(this.isHuman(by) ? by : this.botKitBy.vial, 'poison', true); this.poisonedAt = room; this.poisonedBell = Math.min(3, this.bell)
     return true
   }
   /** A guest worked a station: if it was poisoned, a Keeper drinks it (an antidote saves them). */
@@ -306,8 +326,9 @@ export class Game {
     this.poisonedAt = null
     const hasCup = this.isHuman(who) ? this.L[who].items.antidote : !!v.antidote
     if (hasCup) {
+      if (this.holds(who, 'antidote')) this.shop(who, 'antidote', true)
       if (this.isHuman(who)) { this.L[who].items.antidote = false; this.as(who, () => this.note(ROOM_NAME[room], ['The station was poisoned. Your antidote burns the nightshade out of you. Someone wanted you dead.'], 'trap')) } else v.antidote = false
-      this.strikes.push({ day: this.day, bell: Math.min(3, this.bell), room, victim: who, how: 'saved' })
+      this.strikes.push({ day: this.day, bell: Math.min(BELLS - 1, this.bell), room, victim: who, how: 'saved' })
       return 'saved'
     }
     this.fall(who, 'poisoned', -1, room)
@@ -318,7 +339,7 @@ export class Game {
     const v = this.players[victim]
     v.alive = false; v.out = { day: this.day, how }
     this.strike = { victim, how, day: this.day, by }
-    this.strikes.push({ day: this.day, bell: Math.min(3, this.bell), room, victim, how })
+    this.strikes.push({ day: this.day, bell: Math.min(BELLS - 1, this.bell), room, victim, how })
     if (room) { // the Keepers ask who was near that room around that bell (for poison, around when it was poured)
       const b = how === 'poisoned' ? Math.max(0, this.poisonedBell) : Math.min(3, this.bell)
       const near = new Set([b - 1, b].filter(k => k >= 0).flatMap(k => this.at(room, k)))
@@ -329,13 +350,23 @@ export class Game {
   private botShop() {
     for (const b of this.shuffle(this.bots.filter(p => p.alive))) {
       if (!b.traitor) {
-        if (!b.shield && this.stock.shield > 0 && b.coins >= SHIELD_COST && this.rand() < 0.2) { b.coins -= SHIELD_COST; this.stock.shield--; b.shield = true }
-        else if (!b.antidote && this.stock.antidote > 0 && b.coins >= ANTIDOTE_COST && this.rand() < 0.25) { b.coins -= ANTIDOTE_COST; this.stock.antidote--; b.antidote = true }
+        if (!b.shield && this.stock.shield > 0 && b.coins >= SHIELD_COST && this.rand() < 0.2) { b.coins -= SHIELD_COST; this.stock.shield--; b.shield = true; this.shop(b.id, 'shield') }
+        else if (!b.antidote && this.stock.antidote > 0 && b.coins >= ANTIDOTE_COST && this.rand() < 0.25) { b.coins -= ANTIDOTE_COST; this.stock.antidote--; b.antidote = true; this.shop(b.id, 'antidote') }
       } else if (this.day >= 2) {
-        if (!this.botKit.dagger && this.stock.dagger > 0 && b.coins >= DAGGER_COST && this.rand() < 0.6) { b.coins -= DAGGER_COST; this.stock.dagger--; this.botKit.dagger = true }
-        else if (!this.botKit.vial && this.stock.poison > 0 && b.coins >= POISON_COST && this.rand() < 0.5) { b.coins -= POISON_COST; this.stock.poison--; this.botKit.vial = true }
+        const team = this.bots.filter(p => p.alive && p.traitor && p !== b) // the Hollow pool their coins into one buyer, so a weapon is in reach
+        const need = !this.botKit.dagger && this.stock.dagger > 0 ? DAGGER_COST : !this.botKit.vial && this.stock.poison > 0 ? POISON_COST : 0
+        for (const t of team) { if (b.coins >= need) break; const give = Math.min(t.coins, need - b.coins); t.coins -= give; b.coins += give }
+        if (!this.botKit.dagger && this.stock.dagger > 0 && b.coins >= DAGGER_COST && this.rand() < 0.6) { b.coins -= DAGGER_COST; this.stock.dagger--; this.botKit.dagger = true; this.botKitBy.dagger = b.id; this.shop(b.id, 'dagger') }
+        else if (!this.botKit.vial && this.stock.poison > 0 && b.coins >= POISON_COST && this.rand() < 0.5) { b.coins -= POISON_COST; this.stock.poison--; this.botKit.vial = true; this.botKitBy.vial = b.id; this.shop(b.id, 'poison') }
       }
     }
+  }
+  /** Picking up a loose coin (whoever gets there first). */
+  stray(id: number, who = this.seat) {
+    const l = this.log.strays ?? [], i = l.findIndex(c => c.id === id)
+    if (i < 0 || !this.players[who]?.alive) return 0
+    const [c] = l.splice(i, 1); this.players[who].coins += c.value
+    return c.value
   }
   /** Prying a coin purse loose. */
   purse(room: Room, who = this.seat) {
@@ -481,11 +512,11 @@ export class Game {
       visits[p.id] = mine
     }
     for (const k of this.planted) if (k.day === this.day && !k.room) k.room = this.pick(candles).room // the forged line sits beside a candle
-    // three of the four bells, in order: the room each guest stands in when that bell rings
+    // the bells in order: the room each guest stands in when that bell rings
     const slots: (Room | null)[][] = this.players.map(p => {
-      const row: (Room | null)[] = [null, null, null, null]
+      const row: (Room | null)[] = Array(BELLS).fill(null)
       if (this.isHuman(p.id)) return row // a person's row is written by where they walk
-      const bells = this.shuffle([0, 1, 2, 3]).slice(0, visits[p.id].length).sort()
+      const bells = this.shuffle([...Array(BELLS).keys()]).slice(0, visits[p.id].length).sort()
       bells.forEach((b, i) => row[b] = visits[p.id][i])
       return row
     })
@@ -494,7 +525,8 @@ export class Game {
     const marked = prey.length ? prey.reduce((m, p) => this.danger(p.id) > this.danger(m.id) ? p : m, prey[0]).id : null
     for (const h of this.humans) this.L[h].spotted = false
     this.logs.push({
-      day: this.day, visits, slots, mine: this.players.map(() => [[], [], [], []]), smudged: [], read: this.players.map(() => []), readTo: this.players.map(() => ({})), votes: this.players.map(() => null), candles, purses: this.shuffle(usable.filter(u => !candles.some(c => c.room === u))).slice(0, PURSES), lit: 0, banished: null, murdered: null,
+      day: this.day, visits, slots, mine: this.players.map(() => Array.from({ length: BELLS }, () => [])), smudged: [], read: this.players.map(() => []), readTo: this.players.map(() => ({})), votes: this.players.map(() => null), candles, purses: this.shuffle(usable.filter(u => !candles.some(c => c.room === u))).slice(0, pursesFor(this.seats)),
+      strays: Array.from({ length: straysFor(this.seats) }, (_, id) => ({ id, room: this.pick(usable), value: 3 + Math.floor(this.rand() * 6) })), lit: 0, banished: null, murdered: null,
       blocked: false, quiet: false, mission: null, twist, marked, lockedFloor, verdict: null, cost: null, sealed: [], talk: [],
     })
     // yesterday's failed vote lands today
@@ -564,7 +596,7 @@ export class Game {
   mission(score: number, youSabotage = false) {
     if (this.phase !== 'mission') throw new Error('no mission now')
     if (this.tallying) { // dusk: the last tasks pay in; the bar already moved bell by bell
-      for (let b = this.bell; b < 4; b++) this.payBell() // bells the day never rang still pay the bots' share
+      for (let b = this.bell; b < BELLS; b++) this.payBell() // bells the day never rang still pay the bots' share
       this.payBell(false) // and your tasks after the last bell
       this.hoard += this.log.barGain ?? 0
       const goal = this.alive.length * 12, gained = this.log.barGain ?? 0
@@ -578,7 +610,7 @@ export class Game {
     for (const p of this.alive) {
       if (this.isHuman(p.id)) {
         const k = this.L[p.id], mine = this.tallying ? Math.min(4, k.tasksDone - k.botched) : p.id === this.seat ? score : 0
-        if ((this.tallying ? k.botched > 0 : youSabotage && p.id === this.seat) && p.traitor) sab.push(p.id); else { progress += mine * 4; p.coins += mine * 5 }
+        if ((this.tallying ? k.botched > 0 : youSabotage && p.id === this.seat) && p.traitor) sab.push(p.id); else { progress += mine * 4 }
       }
       else if (p.traitor && (this.botch?.[p.id] ?? this.rand() < 0.5)) sab.push(p.id)
       else progress += 8 + Math.floor(this.rand() * 5)
@@ -616,7 +648,7 @@ export class Game {
     const c = this.log.candles.find(k => k.room === room && k.state === 'lit')
     if (!c) return null
     c.state = this.you.traitor ? 'taken' : 'snuffed'
-    c.bell = Math.min(3, this.bell)
+    c.bell = Math.min(BELLS - 1, this.bell)
     if (!this.you.traitor) this.stubs++
     if (this.you.traitor) {
       c.held = this.seat
@@ -637,7 +669,7 @@ export class Game {
     const L: string[] = []
     let fx: Fx = 'clue', n = 0
     const names: number[] = []
-    const coins = (lo: number, hi: number) => { n = lo + Math.floor(this.rand() * (hi - lo + 1)); you.coins += n; fx = 'coins'; return n }
+    const coins = (lo: number, hi: number) => { n = Math.max(1, Math.round((lo + Math.floor(this.rand() * (hi - lo + 1))) / 4)); if (!you.traitor) this.log.barGain = (this.log.barGain ?? 0) + n; fx = 'coins'; return n } // task gold fills the castle's bar; shop coins come only from the floor
     const glimpse = () => {
       if (!vis.length) { L.push('Nobody else came here today.'); return }
       const p = this.pick(vis); names.push(p.id)
@@ -660,7 +692,7 @@ export class Game {
         break
       case 'gallery': {
         coins(8, 20)
-        L.push(`Behind a portrait, a hidden safe: +${n} coins.`)
+        L.push(`Behind a portrait, a hidden safe: +${n} gold for the castle’s bar.`)
         const dead = this.players.filter(p => p.out?.how === 'murdered' || p.out?.how === 'poisoned'), hol = this.alive.filter(p => p.traitor && p.id !== this.seat)
         if (!this.ghostEyes && dead.length && hol.length) { // once a game, a murdered guest's portrait looks at someone
           this.ghostEyes = true
@@ -672,7 +704,6 @@ export class Game {
         break
       }
       case 'chapel': {
-        if (!you.traitor && this.stubs > 0 && !this.items.lantern) { this.stubs--; this.items.lantern = true; fx = 'item'; L.push('You touch a snuffed candle stub to the altar flame: the LANTERN catches. Tonight, every cloaked face in its light is yours to see.') }
         if (this.day < 3) { this.torches++; L.push('The votive candles refuse to light. Come back on day 3 (torch returned).'); fx = 'nothing'; break }
         const k = this.alive.filter(p => p.traitor).length
         L.push(`The candles flare ${k} time${k === 1 ? '' : 's'}: ${k} Hollow still walk${k === 1 ? 's' : ''} these halls.`)
@@ -689,11 +720,11 @@ export class Game {
         break
       }
       case 'well':
-        coins(5, 20); L.push(`The bucket comes up heavy: +${n} coins.`)
+        coins(5, 20); L.push(`The bucket comes up heavy: +${n} gold for the castle’s bar.`)
         if (this.rand() < 0.5) glimpse()
         break
       case 'tapestry': {
-        coins(10, 20); L.push(`A coin purse stitched into the hem: +${n}.`)
+        coins(10, 20); L.push(`A coin purse stitched into the hem: +${n} gold for the castle’s bar.`)
         const c = this.log.candles.find(k => k.state === 'lit')
         if (c && this.rand() < 0.4) { c.state = you.traitor ? 'taken' : 'snuffed'; fx = 'candle'; L.push(`A ritual candle tucked behind the weave. You ${you.traitor ? 'pocket' : 'snuff'} it.`) }
         break
@@ -722,7 +753,7 @@ export class Game {
         break
       case 'wine': {
         const r = this.rand()
-        if (r < 0.4) { coins(15, 30); L.push(`A forgotten stash between the casks: +${n}.`) }
+        if (r < 0.4) { coins(15, 30); L.push(`A forgotten stash between the casks: +${n} gold for the castle’s bar.`) }
         else if (trace && r < 0.8) { const p = this.pick(vis.filter(v => v.traitor)); names.push(p.id); L.push(`A pot of black wax hidden behind a cask. ${p.name}’s glove lies beside it.`) }
         else { L.push('Empty casks and cobwebs.'); fx = 'nothing' }
         break
@@ -730,12 +761,12 @@ export class Game {
       case 'crypt':
         if (trace) {
           const lost = Math.min(15, you.coins); you.coins -= lost; fx = 'trap'; n = lost
-          L.push(`A tripwire! The Hollow trapped the crypt today. ${lost ? `You drop ${lost} coins in the dark.` : 'Lucky your purse was empty.'}`)
-        } else { coins(30, 50); L.push(`You slide the tomb lid: +${n} coins.`) }
+          L.push(`A tripwire! The Hollow trapped the crypt today. ${lost ? `You drop ${lost} silver in the dark.` : 'Lucky your purse was empty.'}`)
+        } else { coins(30, 50); L.push(`You slide the tomb lid: +${n} gold for the castle’s bar.`) }
         break
       case 'vault': {
         const s = this.logs.reduce((k, l) => k + (l.mission?.saboteurs ?? 0), 0)
-        L.push(`The Hoard holds ${this.hoard} coins. The ledger counts ${s} sabotaged hand${s === 1 ? '' : 's'} across the missions.`)
+        L.push(`The Hoard holds ${this.hoard} gold. The ledger counts ${s} sabotaged hand${s === 1 ? '' : 's'} across the missions.`)
         break
       }
       case 'dungeon': {
@@ -754,15 +785,15 @@ export class Game {
         const ballots = prev ? prev.votes.map((v, i) => [i, v] as const).filter(([i, v]) => v !== null && i !== this.seat) : []
         if (!ballots.length) { L.push('Only ice. Come back after a vote.'); fx = 'nothing'; break }
         // sealed: slates live encrypted on chain until the Chronicle, so no room may read one (the castle would contradict the seal)
-        if (this.sealed) { coins(6, 12); L.push(`Yesterday’s slates froze in the ice, still sealed. Not even the cold can read a chalk the contract keeps. You chip out a few coins: +${n}.`); break }
+        if (this.sealed) { coins(6, 12); L.push(`Yesterday’s slates froze in the ice, still sealed. Not even the cold can read a chalk the contract keeps. You chip out a little gold for the castle’s bar: +${n}.`); break }
         for (const [i, v] of this.shuffle([...ballots]).slice(0, 2)) { names.push(i); L.push(`A frozen slate: ${this.players[i].name} chalked ${v === this.seat ? 'you' : this.players[v!].name}.`) }
         break
       }
-      case 'tunnels': coins(6, 14); L.push(`Coins dropped in the dark: +${n}.`); break
+      case 'tunnels': coins(6, 14); L.push(`Gold dropped in the dark: +${n} for the castle’s bar.`); break
       case 'belltower': this.items.double = true; fx = 'item'; L.push('You ring the great bell. At the next table your slate counts twice.'); break
       case 'clock': L.push('The Bell Board, chalked by the clockwork after every bell:', ...this.candleBoard()); fx = 'clue'; break
       case 'observatory': L.push('Through the spyglass: every guest shows on your map for 20 seconds.'); fx = 'item'; break
-      case 'battlements': coins(8, 16); L.push(`Gulls’ nests full of lost coins: +${n}.`); break
+      case 'battlements': coins(8, 16); L.push(`Gulls’ nests full of lost gold: +${n} for the castle’s bar.`); break
       case 'rookery': {
         const b = this.pick(bots), o = this.alive.filter(p => p.id !== b.id)
         const trust = o.reduce((m, p) => this.sus[b.id][p.id] < this.sus[b.id][m.id] ? p : m, o[0])
@@ -829,7 +860,7 @@ export class Game {
     y.coins -= WISH_COST
     const r = this.rand()
     const vis = this.bots.filter(() => this.rand() < 0.3)
-    const f: Finding = r < 0.35 ? (y.coins += 20, { day: this.day, room: 'Rose Garden', lines: ['The knight’s gauntlet closes and opens: +20 coins.'], fx: 'coins', n: 20 })
+    const f: Finding = r < 0.35 ? (y.coins += 20, { day: this.day, room: 'Rose Garden', lines: ['The knight’s gauntlet closes and opens: +20 silver.'], fx: 'silver', n: 20 })
       : r < 0.5 && !y.shield ? (y.shield = true, { day: this.day, room: 'Rose Garden', lines: ['A silver charm hangs on the rose. You have a shield.'], fx: 'shield' })
       : { day: this.day, room: 'Rose Garden', lines: [vis.length ? `Petals trail toward the gate: ${vis[0].name} passed by today.` : 'The rose wilts. Nothing.'], fx: vis.length ? 'clue' : 'nothing', names: vis.length ? [vis[0].id] : [] }
     this.findings.unshift(f)
@@ -857,6 +888,7 @@ export class Game {
     if (item === 'forge') { if (!y.traitor || target === undefined || target === this.seat) return false; if (this.players[target].traitor) { this.known.add(target); return false } this.forge(target) }
     if (item === 'poison') { if (!y.traitor || this.items.vial || this.stock.poison < 1) return false; this.stock.poison--; this.items.vial = true }
     y.coins -= cost
+    if (item in BIT) this.shop(this.seat, item as keyof typeof BIT)
     return true
   }
 
@@ -877,21 +909,13 @@ export class Game {
       kind === 1 ? (y.shield = true, { day: this.day, room, lines: ['A WARD, drawn on chain: it stops one blade in the night. The contract holds it encrypted, so not even the Hollow know you carry it.'], fx: 'shield' })
       : kind === 2 ? (this.items.seal = true, { day: this.day, room, lines: ['A VOTE SEAL, drawn on chain. At the next table you can read one sealed slate.'], fx: 'item' })
       : kind === 3 ? (this.items.relicLantern = true, { day: this.day, room, lines: ['A LANTERN, drawn on chain. Raise it to one guest from the slates: the contract shows their true role to you alone.'], fx: 'item' })
-      : kind === 4 ? (y.coins += 15, { day: this.day, room, lines: ['SILVER, drawn on chain: +15 coins.'], fx: 'coins', n: 15 })
+      : kind === 4 ? (y.coins += 15, { day: this.day, room, lines: ['SILVER, drawn on chain: +15 silver for the shop.'], fx: 'silver', n: 15 })
       : null
     if (f) this.findings.unshift(f)
     return f
   }
 
 
-  lantern(target: number): boolean {
-    const y = this.you, t = this.players[target]
-    if (y.coins < LANTERN_COST || t.id === this.seat || !t.alive || this.items.lanternUsed) throw new Error('cannot peek')
-    y.coins -= LANTERN_COST
-    this.items.lanternUsed = true
-    this.note('🏮 Lantern', [`Your lantern shows the truth: ${t.name} is ${t.traitor ? 'HOLLOW' : 'a Keeper'}.`])
-    return t.traitor
-  }
 
   // ---------------------------------------------------------------- the table
 
@@ -904,16 +928,13 @@ export class Game {
   toTable(frac = 1) {
     if (this.phase === 'mission') this.mission(0)
     if (this.tally && this.phase === 'explore') { this.tally = false; this.phase = 'mission'; this.tallying = true; this.mission(0); this.tallying = false
-      // Hoard milestones: rewards for the whole castle, so the Hollow have a reason to botch
-      this.newMilestone = 0
-      if (this.milestone < 1 && this.hoard >= this.fare / 2) { this.milestone = this.newMilestone = 1; for (const h of this.humans) this.L[h].items.seal = true }
-      if (this.milestone < 2 && this.hoard >= this.fare * 0.75) { this.milestone = this.newMilestone = 2; this.ward = true }
+      this.newMilestone = 0 // the bar has no milestone rewards: filling it is the win
     }
     if (this.phase !== 'explore') return
     // cut short: the bells that never rang never happened
-    const rung = frac < 1 ? Math.max(this.bell, Math.min(4, Math.ceil(frac * 4))) : 4
-    if (rung < 4) for (const b of this.bots) {
-      for (let k = rung; k < 4; k++) this.log.slots[b.id][k] = null
+    const rung = frac < 1 ? Math.max(this.bell, Math.min(BELLS, Math.ceil(frac * BELLS))) : BELLS
+    if (rung < BELLS) for (const b of this.bots) {
+      for (let k = rung; k < BELLS; k++) this.log.slots[b.id][k] = null
       this.log.visits[b.id] = this.log.slots[b.id].filter((r): r is Room => r !== null)
     }
     while (this.bell < rung) this.ringBell()
@@ -943,7 +964,7 @@ export class Game {
   }
   /** A bell rings: candles in rooms where guests stood are taken (Hollow) or snuffed (Keepers). */
   ringBell() {
-    if (this.bell >= 4) return []
+    if (this.bell >= BELLS) return []
     this.payBell()
     const b = this.bell++, out: { room: Room; state: 'taken' | 'snuffed' }[] = []
     for (const c of this.log.candles) {
@@ -973,8 +994,8 @@ export class Game {
   strikes: { day: number; bell: number; room: Room | null; victim: number; how: 'stabbed' | 'poisoned' | 'shielded' | 'saved' }[] = []
   private botsAct(b: number) {
     const bots = (room: Room) => this.at(room, b).filter(id => !this.isHuman(id))
-    for (const p of this.bots) if (p.alive && this.log.slots[p.id][b]) p.coins += 3 + Math.floor(this.rand() * 5) // a bell's work at a station (a Hollow fakes it and pockets the same)
-    for (const c of this.log.candles) if (c.state === 'taken' && c.bell === b) for (const id of bots(c.room)) if (this.players[id].traitor) this.players[id].coins += 5
+    for (const c of [...this.log.strays ?? []]) { const w = bots(c.room); if (w.length && this.rand() < 0.6) this.stray(c.id, this.pick(w)) } // the same loose coins you can find
+    for (const p of this.bots) if (p.alive && p.traitor && this.log.strays?.length && this.rand() < 0.5) this.stray(this.pick(this.log.strays).id, p.id) // the Hollow only fake their tasks: spare time to hunt coins
     for (const room of [...this.log.purses ?? []]) { const w = bots(room); if (w.length && this.rand() < 0.45) this.purse(room, this.pick(w)) }
     if (this.poisonedAt && b > this.poisonedBell) for (const k of bots(this.poisonedAt)) if (!this.players[k].traitor && this.rand() < 0.6) {
       if (this.drink(this.poisonedAt, k)) break
@@ -996,7 +1017,7 @@ export class Game {
     if (!read.includes(room)) read.push(room)
     to[room] = Math.max(to[room] ?? 0, this.bell)
     const L: string[] = [], c = this.log.candles.find(k => k.room === room)
-    for (let b = 0; b < Math.min(4, Math.max(1, this.bell)); b++) {
+    for (let b = 0; b < Math.min(BELLS, Math.max(1, this.bell)); b++) {
       if (b >= this.bell) break
       const ids = this.at(room, b), fake = this.planted.find(k => k.day === this.day && k.room === room && this.players[k.id].alive)
       if (fake && b === (c?.bell ?? 1) && !ids.includes(fake.id)) ids.push(fake.id)
@@ -1073,7 +1094,7 @@ export class Game {
     if (this.phase !== 'table' || !this.you.alive || this.alibi[me]) return []
     const real = this.log.mine[me] ?? [], al: { room: Room; bell: number }[] = []
     said.forEach((room, bell) => {
-      if (!room || bell > 3) return
+      if (!room || bell >= BELLS) return
       al.push({ room, bell })
       this.claims.push({ day: this.day, who: me, about: me, room, bell, truth: !!real[bell]?.includes(room) })
     })
@@ -1142,8 +1163,6 @@ export class Game {
     }
     if (m && !MISSIONS.includes(m.name)) out.push(`Room tasks added ${Math.round(100 * m.gained / this.fare)}% to the castle’s bar today. It stands at ${this.barPct}%.`) // a flood or theft can take some back, so never call it the day's net rise
     else if (m) out.push(`The mission “${m.name}” reached ${m.progress} / ${m.goal}${m.saboteurs ? `, with ${m.saboteurs} pair${m.saboteurs > 1 ? 's' : ''} of hands working against it` : ''}.`)
-    if (this.newMilestone === 1) out.push('The Hoard is half full: the Steward hands out an AUDIT SEAL. One sealed slate can be read at the table.')
-    if (this.newMilestone === 2) out.push('The Hoard is three-quarters full: a WARD CHARM hangs on the Guest Wing door. The next blade will not get past it.')
     if (this.log.sealed.length) out.push(`Sealed today: ${this.log.sealed.map(r => ROOM_NAME[r]).join(', ')}.`)
     return out
   }
@@ -1287,8 +1306,8 @@ export class Game {
       if (!shadows.includes(o)) {
         const rooms = [...new Set(o.rooms.map(room).filter((r): r is Room => !!r))].slice(0, 3)
         if (rooms.length) {
-          const row: (Room | null)[] = [null, null, null, null]
-          this.shuffle([0, 1, 2, 3]).slice(0, rooms.length).sort().forEach((b, i) => row[b] = rooms[i])
+          const row: (Room | null)[] = Array(BELLS).fill(null)
+          this.shuffle([...Array(BELLS).keys()]).slice(0, rooms.length).sort().forEach((b, i) => row[b] = rooms[i])
           this.log.slots[o.id] = row; this.log.visits[o.id] = rooms
         }
       }
@@ -1348,7 +1367,7 @@ export class Game {
     for (const b of this.shuffle(this.bots.filter(x => x.alive && x.id !== this.silenced && !hatchy(x.id)))) {
       if ([...challenge.values()].some(c => c.by === b.id) || challenge.has(b.id)) continue
       const row = this.log.slots[b.id], others = this.bots.filter(x => x.alive && x.id !== b.id && !challenge.has(x.id) && !hatchy(x.id) && x.id !== this.silenced)
-      for (let bell = 0; bell < 4 && ![...challenge.values()].some(c => c.by === b.id); bell++) {
+      for (let bell = 0; bell < BELLS && ![...challenge.values()].some(c => c.by === b.id); bell++) {
         const R = row[bell]
         if (!R || this.rand() > 0.55) continue
         const liar = others.find(x => (this.alibi[x.id] ?? []).some(c => c.bell === bell && c.room === R) && this.log.slots[x.id][bell] !== R)
@@ -1789,13 +1808,32 @@ export class Game {
   get chainAlive() { const v = this.strike?.day === this.day ? this.players[this.strike.victim] : null; return v ? [...this.alive, v].sort((a, b) => a.id - b.id) : this.alive }
   /** Sealed games: each living seat's day on chain (slate, botch, candles carried to the altar). Keepers send the same shape. */
   dayMoves(b: Record<number, number | null>) {
-    const first = this.alive.find(p => p.traitor)
+    const first = this.alive.find(p => p.traitor), shop = this.shopToday()
     return Object.fromEntries(this.chainAlive.map(p => [p.id, {
       slate: b[p.id] ?? null,
       botch: false, // tasks are faked, not botched: the contract publishes its botch count, and that would count the Hollow
       candles: p.id === first?.id ? this.lit : 0, // the altar's tally sits with one Hollow; the contract only sums Hollow claims
       join: this.letter && this.letter.day === this.day - 1 && this.letter.to === p.id ? !!this.letter.join : false,
-    }])) as Record<number, { slate: number | null; botch: boolean; candles: number; join: boolean }>
+      ...shop[p.id] ?? { earned: 0, order: 0 },
+    }])) as Record<number, { slate: number | null; botch: boolean; candles: number; join: boolean; earned: number; order: number }>
+  }
+  /** Each seat's shopping for the contract, worked out once a day (the first slate), and the castle's copy moved on.
+   *  earned = what the chain purse needs to match your coins plus today's buys, so the contract can always afford what
+   *  you bought here (spending on torches and seals never reaches it). */
+  private shopToday() {
+    if (this.shopSent?.day === this.day) return this.shopSent.m
+    const m: Record<number, { earned: number; order: number }> = {}
+    for (const p of this.chainAlive) {
+      const buys = this.buys[p.id] ?? 0, drops = this.drops[p.id] ?? 0, cost = costOf(buys)
+      const earned = Math.min(65535, Math.max(0, p.coins + cost - (this.chainCoins[p.id] ?? 0)))
+      m[p.id] = { earned, order: (buys & 15) | ((drops & 15) << 4) }
+      this.chainCoins[p.id] = (this.chainCoins[p.id] ?? 0) + earned - cost
+      this.chainBag[p.id] = ((this.chainBag[p.id] ?? 0) | buys) & ~drops
+      if (p.traitor) this.arms += [BIT.dagger, BIT.poison].filter(k => buys & k).length
+    }
+    this.buys = []; this.drops = []
+    this.shopSent = { day: this.day, m }
+    return m
   }
   /** Sealed games: each living seat's night on chain. The Hollow chalk a name (yours from `victim`); a Keeper may sit
    *  up; everyone else sends nothing-shaped moves, so the transactions look alike. */
@@ -1815,11 +1853,7 @@ export class Game {
     const want = recruit ?? (this.canRecruit && !this.humans.some(h => this.players[h].alive && this.players[h].traitor) ? this.planNight().recruit : undefined) // the bots' plan, or your letter
     const lt = want !== undefined && this.canRecruit && !this.players[want].traitor && this.players[want].alive ? want : null
     if (lt !== null) for (const p of this.alive) if (p.traitor && out[p.id]) (out[p.id] as { letter?: number }).letter = lt
-    const ch = this.nightChoice
-    if (this.you.alive && !this.you.traitor && ch.kind === 'vigil') out[this.seat].vigil = ch.target
-    const vigils = Object.entries(this.guards ?? {}).map(([b, t]) => [+b, t]).filter(([b, t]) => this.players[b].alive && !this.players[b].traitor && this.players[t].alive && !this.isHuman(b))
-    if (vigils.length && this.rand() < 0.35) { const [b, t] = this.pick(vigils); out[b].vigil = t } // as unsealed: one Keeper bot sits up about 1 night in 3
-    return out
+    return out // nobody guards doors: the vigil the contract still accepts is always NONE
   }
 
   /** At nightfall the Hollow bots decide whether to recruit, and whom: the Keeper the table trusts most. */
@@ -1855,7 +1889,6 @@ export class Game {
       const k = this.pick(this.alive.filter(p => !p.traitor && !this.isHuman(p.id)))
       if (k) this.planted.push({ day: this.day + 1, id: k.id, room: null })
     }
-    for (const h of this.humans) this.L[h].items.lantern = false // a lantern burns one night
     this.newMilestone = 0
     log.lit = this.lit
     this.silenced = null
@@ -1863,10 +1896,7 @@ export class Game {
     const kee = this.humans.filter(h => this.players[h].alive && !this.players[h].traitor)
     const prey = this.alive.filter(p => !p.traitor)
     const hollow = this.alive.filter(p => p.traitor)
-    const vigils = Object.entries(this.guards ?? {}).map(([b, t]) => [+b, t]).filter(([b, t]) => this.players[b].alive && !this.players[b].traitor && this.players[t].alive)
-    const botVigil = vigils.length && this.rand() < 0.35 ? this.pick(vigils)[1] : null // some nights one Keeper bot keeps watch (every night blocked 4 of 6 kills in playtest)
     const chalkers = hol.filter(h => IN[h]?.victim !== undefined)
-    const attacker = chalkers.length ? this.players[chalkers[0]] : this.pick(hollow)
     let attacked: Player | null = null, burned = false
     const writer = hol.find(h => IN[h]?.o.recruit !== undefined)
     if (writer !== undefined && !this.canRecruit) throw new Error('cannot recruit')
@@ -1880,17 +1910,11 @@ export class Game {
       recruit = undefined
     }
 
-    // the blade: shields, an antidote, the Ward or a guarded door can turn it
+    // the blade: a shield or an antidote can turn it
     const attack = (v: Player, poisoned: boolean) => {
       attacked = v
       const vc = IN[v.id]?.ch, awake = this.isHuman(v.id) && !!vc && vc.kind !== 'sleep' // out of your bed, your shield is not by you
-      const guard = kee.find(k => IN[k]?.ch.kind === 'vigil' && (IN[k].ch as { target: number }).target === v.id)
-      if (guard !== undefined) {
-        log.blocked = true
-        say(guard, `Someone came for ${v.name} and you turned them away. In the dark you saw ${attacker.id === guard ? 'yourself' : `that they had ${attacker.trait}`}.`)
-      } else if (!poisoned && botVigil === v.id) { log.blocked = true
-      } else if (!poisoned && this.ward) { this.ward = false; log.blocked = true; for (const h of this.humans) say(h, 'The Ward charm on the Guest Wing door flared white in the night. The blade never got past it.') }
-      else if (poisoned && this.isHuman(v.id) && this.L[v.id].items.antidote) { this.L[v.id].items.antidote = false; log.blocked = true }
+      if (poisoned && this.isHuman(v.id) && this.L[v.id].items.antidote) { this.L[v.id].items.antidote = false; log.blocked = true }
       else if (v.shield && !awake && !poisoned) { v.shield = false; log.blocked = true }
       else { v.alive = false; v.out = { day: this.day, how: poisoned ? 'poisoned' : 'murdered' }; log.murdered = v.id }
     }
@@ -1939,7 +1963,7 @@ export class Game {
         if (c.victim !== null) { const v = this.players[c.victim]; attacked = v; burned = !struck; if (v.alive) { v.alive = false; v.out = { day: this.day, how: 'murdered' } } log.murdered = v.id }
         else if (c.held) log.blocked = true
         else log.quiet = true
-        if (struck) { this.spares--; this.strike = null }
+        if (struck) { this.spares--; this.arms = Math.max(0, this.arms - 1); this.strike = null }
       } else if (this.sealed) log.quiet = true // no verdict reached the castle: nobody dies outside the contract
       else if (this.strike?.day === this.day) { log.murdered = this.strike.victim; this.spares--; this.strike = null } // the dagger or the poison already did tonight's work
       else if (!this.ritualReady) log.quiet = true

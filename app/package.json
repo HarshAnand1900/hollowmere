@@ -12,7 +12,6 @@
     "test:chain": "node --test --test-concurrency=1 test/chain.integration.test.ts test/sealed.integration.test.ts"
   },
   "devDependencies": {
-    "@anthropic-ai/bedrock-sdk": "^1.3.0",
     "@anthropic-ai/sdk": "^1.20.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"

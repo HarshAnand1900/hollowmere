@@ -1,8 +1,23 @@
 // What bots say back when you talk freely at the Round Table, by mood. Used as written when the AI is off,
 // and as the draft the AI rewrites when it's on. {t} = a guest they name, {r} a room, {b} a bell.
-export type Mood = 'defend' | 'counter' | 'bluff' | 'agree' | 'doubt' | 'thanks' | 'press' | 'ease' | 'opinion' | 'react'
+export type Mood = 'defend' | 'counter' | 'bluff' | 'agree' | 'doubt' | 'thanks' | 'press' | 'ease' | 'opinion' | 'react' | 'muse' | 'where'
 
 export const CHAT: Record<Mood, string[]> = {
+  // unprompted, while the table talks: thinking out loud about a suspect ({t})
+  muse: [
+    'I keep coming back to {t}. Something doesn’t add up.',
+    'Has anyone actually seen {t} working a station today?',
+    '{t}, where were you when the candles went missing?',
+    'I’m not saying it’s {t}. I’m saying I’d watch {t}.',
+    'We can’t keep guessing. Who stood with {t} today?',
+    'Before we chalk anything: does anyone trust {t}?',
+  ],
+  // unprompted: offering their own whereabouts ({r} room, {b} bell)
+  where: [
+    'For the record, I was in the {r} at bell {b}.',
+    'Bell {b}, the {r}. Check the ledger, it’ll show me.',
+    'I spent bell {b} in the {r}. Anyone else in there?',
+  ],
   // a Keeper you accused, telling the truth
   defend: [
     'Me? I was in the {r} at bell {b}. Go read the ledger if you don’t believe me.',
