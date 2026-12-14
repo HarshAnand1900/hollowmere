@@ -195,12 +195,14 @@ void fetch('/api/auth/config').then(r => r.json()).then((c: { clientId: string |
 /** Google's own button, drawn into the title's slot whenever the title is redrawn. */
 function gsiButton() { const el = document.getElementById('gsiSlot'), g = gsi(); if (el && g && !el.childElementCount) g.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', text: 'signin_with', shape: 'rectangular' }) }
 function lobbyHTML() {
-  const a = acct!, r = record(), k = kept(), kg = k ? (JSON.parse(k.g) as { day: number; seats: number }) : null
+  const a = acct, r = record(), k = kept(), kg = k ? (JSON.parse(k.g) as { day: number; seats: number }) : null
+  const name = myName || a?.profile.name || 'Guest', own = playMode === 'own' && ownAddr
+  const wallet = own ? `Your own wallet <code>${ownAddr.slice(0, 6)}…${ownAddr.slice(-4)}</code>: only your key reads your role.` : `Game wallet <code>${acctAddr.slice(0, 6)}…${acctAddr.slice(-4)}</code>: made for your Google account, the house pays its gas.`
   return `<div class="tletter tlobby">
     <span class="tlbroke">${ico('seal', 24)}</span>
     <p class="tlhead">HOLLOWMERE · YOUR LOBBY</p>
-    <div class="tprof">${a.profile.picture ? `<img src="${esc(a.profile.picture)}" referrerpolicy="no-referrer" alt="">` : `<span class="tini">${esc((myName || a.profile.name).slice(0, 1).toUpperCase())}</span>`}
-      <div><h2>${esc(myName || a.profile.name)}</h2><p class="muted small">Game wallet <code>${acctAddr.slice(0, 6)}…${acctAddr.slice(-4)}</code>: made for your Google account, the house pays its gas.</p></div></div>
+    <div class="tprof">${a?.profile.picture ? `<img src="${esc(a.profile.picture)}" referrerpolicy="no-referrer" alt="">` : `<span class="tini">${esc(name.slice(0, 1).toUpperCase())}</span>`}
+      <div><h2>${esc(name)}</h2><p class="muted small">${wallet}</p></div></div>
     <div class="tstats"><div><b>${r.played}</b><span>GAMES</span></div><div><b>${r.won}</b><span>WON</span></div><div><b>${r.hollow}</b><span>AS HOLLOW</span></div><div><b>${r.best ? `DAY ${r.best}` : '–'}</b><span>FASTEST WIN</span></div></div>
     ${r.last ? `<p class="muted small">Last game: ${esc(r.last)}</p>` : ''}
     ${kg ? `<button class="twaxbtn wide" data-act="resume"><span class="wseal">${ico('key', 24)}</span>RESUME · DAY ${kg.day}${k!.sealed ? ` · GAME #${esc(k!.sealed.id)}` : ''}</button>` : ''}
@@ -208,7 +210,7 @@ function lobbyHTML() {
     <button class="tpick" data-act="partyHost"><b>${ico('key', 24)} HOST A TABLE</b><span>Get a four-letter code. Friends join with it; bots fill the empty chairs.</span></button>
     <div class="tpick tjoin"><b>${ico('door', 24)} JOIN A FRIEND</b><span>Type the code your host gave you.</span>
       <div class="tjrow"><input id="jcode" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" value="${esc(partyCode)}"><button class="btn small" data-act="partyJoin">JOIN ▸</button></div></div>
-    <div class="tlinks"><button data-act="tgo" data-id="0">HOW IT WORKS</button><button data-act="tgo" data-id="2">THE CHRONICLE</button><button data-act="lobbyOwn" title="Play from MetaMask, Rabby or OKX: the key that reads your role is yours alone">MY OWN WALLET</button><button data-act="signOut">SIGN OUT</button></div>
+    <div class="tlinks"><button data-act="tgo" data-id="0">HOW IT WORKS</button><button data-act="tgo" data-id="2">THE CHRONICLE</button>${own ? '<button data-act="walletOut">DISCONNECT WALLET</button>' : '<button data-act="lobbyOwn" title="Play from MetaMask, Rabby or OKX: the key that reads your role is yours alone">USE MY OWN WALLET</button>'}${a ? '<button data-act="signOut">SIGN OUT</button>' : ''}</div>
   </div>`
 }
 async function resumeGame() {
@@ -356,7 +358,7 @@ type Sheet =
   | { k: 'dark' } | { k: 'bell' } | { k: 'shop' } | { k: 'board' } | { k: 'plaque' } | { k: 'lift'; from: Link } | { k: 'chamber' } | { k: 'altarDay' }
   | { k: 'murmurs'; m?: ReturnType<Game['testimony']>; said: { who: number; text: string; q?: string; c?: string; h?: boolean }[]; peek: { who: number; target: number | null } | null; mode: 'accuse' | 'defend' | 'evidence' | null; askWho: number | null; myAl?: string[] }
   | { k: 'redLetter'; open: boolean; night?: boolean } | { k: 'slate' } | { k: 'reveal'; out: Player | null } | { k: 'nightChoice' } | { k: 'vigil' } | { k: 'follow' } | { k: 'seance' } | { k: 'hollowPick'; card: 'silence' | 'recruit' | 'forge' | 'listen' | 'plant' } | { k: 'recruitLetter' } | { k: 'nightQuiet' } | { k: 'altar' }
-  | { k: 'walkDone'; saw: number[]; seen: boolean } | { k: 'ghost' } | { k: 'haunt' } | { k: 'wait'; what: 'slates' | 'night' } | { k: 'halt'; why: string } | { k: 'fake'; room: Area } | { k: 'title'; panel: 'party' | 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null }
+  | { k: 'walkDone'; saw: number[]; seen: boolean } | { k: 'ghost' } | { k: 'haunt' } | { k: 'wait'; what: 'slates' | 'night' } | { k: 'halt'; why: string } | { k: 'fake'; room: Area } | { k: 'title'; panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null }
 let sheet: Sheet | null = { k: 'title', panel: null } // the title screen comes first; PLAY opens the lobby
 let letterOpen = false
 let seanceHeld = false, seancePicks = new Set<number>(), seanceBusy = false, seanceFrom: Sheet | null = null // the Séance: once a sealed game; it opens over the Round Table and hands it back
@@ -738,7 +740,7 @@ function alarmHTML() {
   const left = Math.max(0, Math.ceil(f.until - dayNow()))
   return `<b>${ico('drop', 16)} THE FLOOD · ${left}s</b>${(Object.keys(FLOOD_AT) as FloodStation[]).map(s => {
     const a = FLOOD_AT[s].area, done = f.fixed.includes(s)
-    return `<span class="${done ? 'ok' : ''}">${done ? '✓' : '✗'} ${esc(FLOOD_AT[s].label.replace(/^the /, '').replace(/^./, c => c.toUpperCase()))} <em>${esc(FLOOR_NAME[ROOM_FLOOR[a as Room]])}</em></span>`
+    return `<span class="${done ? 'ok' : ''}">${done ? '✓' : '✗'} ${esc(FLOOD_AT[s].label.replace(/^the /, '').replace(/^./, c => c.toUpperCase()))} <em>${esc(FLOOR_NAME[ROOM_FLOOR[a as Room] ?? 0])}</em></span>`
   }).join('')}${g.you.traitor ? '<small>Stay out of sight. Let them run.</small>' : '<small>Stand still at both before the water does · G runs you there</small>'}`
 }
 setInterval(() => {
@@ -1608,26 +1610,27 @@ function act(a: string, id: number) {
       document.querySelectorAll('.twaxbtn').forEach(b => b.classList.add('crack'))
       setTimeout(() => {
         if (sheet?.k !== 'title') return
-        if (acct) sheet.panel = 'lobby'
-        else { party = 'solo'; playMode = 'quick'; viaMode = false; sheet.panel = myPick ? 'setup' : 'guest'; if (myPick && !mp) preseal() } // a guest: straight to the table
+        sheet.panel = known() ? 'lobby' : 'mode' // known: your lobby; otherwise the door (quick play, Google, wallet, a code)
         $('sheetIn').scrollTo(0, 0); render()
       }, 520); return
     }
-    case 'quick': playMode = 'quick'; viaMode = true; if (sheet?.k === 'title') sheet.panel = 'guest'; break
-    case 'guestBack': if (sheet?.k === 'title') sheet.panel = acct ? 'lobby' : viaMode ? 'mode' : null; break // back where you came from
-    case 'lobbyOwn': party = 'solo'; viaMode = false; void connectWallet(); return
+    case 'quick': party = 'solo'; playMode = 'quick'; viaMode = true; if (sheet?.k === 'title') sheet.panel = 'guest'; break
+    case 'guestBack': if (sheet?.k === 'title') sheet.panel = known() ? 'lobby' : viaMode ? 'mode' : null; break // back where you came from
+    case 'lobbyOwn': void connectWallet(); return
+    case 'walletOut': ownSigner = null; ownAddr = ''; playMode = null; if (sheet?.k === 'title') sheet.panel = acct ? 'lobby' : null; break
     case 'pick': myPick = CAST[id][0]; localStorage.setItem('hm.pick', myPick); applyPick(); g = new Game(Date.now() >>> 0, { chapter, seats }); scene.actors.clear(); startLobby(); return
     case 'guestok':
       if (sheet?.k !== 'title') break
       if (party === 'join') { if (!mp) joinCode(partyCode); sheet.panel = 'room'; break }
       if (party === 'host' && !mp) hostRoom()
       sheet.panel = 'setup'; if (playMode === 'quick' && !mp) preseal(); break
-    case 'party': if (sheet?.k === 'title') sheet.panel = 'party'; break
+    case 'party': if (sheet?.k === 'title') sheet.panel = known() ? 'lobby' : 'mode'; break // old links: the door, or your lobby
     case 'partySolo': case 'partyHost': case 'partyJoin': {
       if (a === 'partyJoin') { partyCode = (($('jcode') as HTMLInputElement | null)?.value ?? partyCode).trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(partyCode)) { toast('A room code is four letters.'); break } }
       party = a === 'partySolo' ? 'solo' : a === 'partyHost' ? 'host' : 'join'
-      if (acct) playMode = 'quick' // signed in: the account's wallet plays, no wallet choice
-      if (sheet?.k === 'title') sheet.panel = acct ? 'guest' : 'mode'; break
+      if (playMode !== 'own') playMode = 'quick' // Google: the account's wallet; a guest: a tab wallet; your own wallet stays yours
+      viaMode = !known() // a guest joining by code goes back to the door
+      if (sheet?.k === 'title') sheet.panel = 'guest'; break
     }
     case 'copyCode': if (mp) void navigator.clipboard?.writeText(`${location.origin}${location.pathname}?room=${mp.code}`).then(() => toast('Invitation link copied.')); return
     case 'own': void connectWallet(); return
@@ -1635,14 +1638,14 @@ function act(a: string, id: number) {
     case 'flood': flood(); return render()
     case 'pour': poisonKey(); return
     case 'resume': void resumeGame(); return
-    case 'lobby': if (sheet?.k === 'title') sheet.panel = acct ? 'lobby' : null; break
+    case 'lobby': if (sheet?.k === 'title') sheet.panel = known() ? 'lobby' : null; break
     case 'signOut': signOut(); break
     case 'mic':
       if (!talkReady()) { toast('No microphone yet: allow it in your browser, then try again.'); if (mp) void talkOpen(mp.net).then(() => render()).catch(() => toast('Your browser blocked the microphone.')); break }
       micLatch = !micLatch; ptt(micLatch); break
     case 'shop': if (g.phase === 'explore' && g.you.alive) sheet = { k: 'shop' }; break
     case 'mode': // the title's back button, or a Round Table move that lands on the guest you picked
-      if (sheet?.k === 'title') sheet.panel = 'mode'
+      if (sheet?.k === 'title') sheet.panel = known() ? 'lobby' : 'mode'
       else if (sheet?.k === 'murmurs' && sheet.askWho !== null) { sheet.mode = TABLE_MODES[id]; return act('speak', sheet.askWho) }
       break
     case 'walkTask': { const r = taskList[id]; if (g.phase === 'explore' && !scene.paused && r && !g.searched(r)) toast(scene.walkToTask(r) ? `Walking to the ${ROOM_NAME[r]}. Move to stop.` : 'No way there right now.'); return }
@@ -2053,30 +2056,22 @@ function setupHTML() {
   </div>`
 }
 /** After the seal cracks: play from a wallet made here (we pay the gas) or from your own. */
+/** Someone the castle knows: signed in with Google, or a wallet connected. They get a lobby. */
+const known = () => !!acct || !!ownAddr
 let viaMode = false // the guest list was reached through the wallet choice (so its back button returns there)
 let playMode: 'quick' | 'own' | null = null, ownSigner: ethers.Signer | null = null, ownAddr = ''
 function modeHTML() {
   const has = !!(window as unknown as { ethereum?: unknown }).ethereum
-  return `<div class="tletter tmode">
+  return `<div class="tletter tmode tdoor">
     <span class="tlbroke">${ico('seal', 24)}</span>
-    <p class="tlhead">HOLLOWMERE · BY HAND</p>
-    <h2>How will you sign tonight?</h2>
-    <button class="tpick" data-act="quick"><b>${ico('key', 24)} QUICK PLAY</b><span>A wallet is made in this tab and the house pays the gas. Nothing to install.</span><em>RECOMMENDED</em></button>
-    <button class="tpick" data-act="own" ${has ? '' : 'disabled'}><b>${ico('seal', 24)} YOUR OWN WALLET</b><span>${has ? 'MetaMask, Rabby or OKX on Sepolia. Sign once for a session key; it plays every sealed move, no pop-up each time.' : 'No wallet found in this browser.'}</span></button>
-    <button class="tmback" data-act="party">◂ back</button>
-  </div>`
-}
-/** First choice after the seal cracks: who plays tonight. */
-function partyHTML() {
-  return `<div class="tletter tmode">
-    <span class="tlbroke">${ico('seal', 24)}</span>
-    <p class="tlhead">HOLLOWMERE · TONIGHT’S PARTY</p>
-    <h2>Who is coming tonight?</h2>
-    <button class="tpick" data-act="partySolo"><b>${ico('candle', 24)} ALONE, WITH THE HOUSE</b><span>Every other chair is a bot guest. Start at once.</span></button>
-    <button class="tpick" data-act="partyHost"><b>${ico('key', 24)} HOST A TABLE</b><span>Get a four-letter code. Friends join with it; bots fill the empty chairs.</span></button>
-    <div class="tpick tjoin"><b>${ico('door', 24)} JOIN A FRIEND</b><span>Type the code your host gave you.</span>
+    <p class="tlhead">HOLLOWMERE · THE GREAT DOOR</p>
+    <h2>How will you enter?</h2>
+    <button class="tpick" data-act="quick"><b>${ico('candle', 24)} QUICK PLAY</b><span>Play now as a guest: pick who you are and the game begins. Bots fill the other chairs. Nothing to sign.</span><em>FASTEST</em></button>
+    <div class="tpick tgoogle"><b>${ico('key', 24)} SIGN IN WITH GOOGLE</b><span>Your record and game wallet on every device. Opens your lobby: play, host a table for friends, or join one.</span>${gsiId ? '<div id="gsiSlot"></div>' : '<span class="muted small">Google sign-in is not set up on this server yet.</span>'}</div>
+    <button class="tpick" data-act="own" ${has ? '' : 'disabled'}><b>${ico('seal', 24)} CONNECT WALLET</b><span>${has ? 'MetaMask, Rabby or OKX on Sepolia. The key that reads your role is yours alone. Opens your lobby.' : 'No wallet in this browser. Install MetaMask, Rabby or OKX to play from your own.'}</span></button>
+    <div class="tpick tjoin"><b>${ico('door', 24)} HAVE A ROOM CODE?</b><span>A friend is hosting: join their table as a guest.</span>
       <div class="tjrow"><input id="jcode" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" value="${esc(partyCode)}"><button class="btn small" data-act="partyJoin">JOIN ▸</button></div></div>
-    <button class="tmback" data-act="tback">◂ fold the letter away</button>
+    <button class="tmback" data-act="tback">◂ back</button>
   </div>`
 }
 /** The host's code and who has arrived, on the host's setup letter and the friends' waiting letter. */
@@ -2127,7 +2122,7 @@ async function connectWallet() {
     }
     ownSigner = await new ethers.BrowserProvider(eth).getSigner(); ownAddr = await ownSigner.getAddress()
     playMode = 'own'; clearTimeout(preT); pre = null
-    if (sheet?.k === 'title') sheet.panel = 'guest'
+    if (sheet?.k === 'title') sheet.panel = 'lobby'
     render()
   } catch (e) { toast(`Your wallet didn’t connect: ${plainErr(e)}`) }
 }
@@ -2296,19 +2291,47 @@ function backHTML() {
     ${r.played ? `<p><span>${r.played} game${r.played === 1 ? '' : 's'}</span><span>${r.won} won</span><span>${r.hollow} as Hollow${r.hollow ? ` (${r.hollowWon} won)` : ''}</span>${r.best ? `<span>fastest win: day ${r.best}</span>` : ''}</p>${r.last ? `<p class="muted small">Last: ${esc(r.last)}</p>` : ''}` : ''}
     ${kg ? `<button class="btn" data-act="resume">RESUME · DAY ${kg.day} OF ${kg.seats} GUESTS${k!.sealed ? ` · GAME #${esc(k!.sealed.id)}` : ''}</button>` : ''}</div>`
 }
-function titleHTML(panel: 'party' | 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) {
+const SHOTS: [string, string][] = [
+  ['explore.jpg', 'Day 1: your tasks, the castle’s bar, the Great Hall'],
+  ['task.jpg', 'Kitchen: follow the clean cup through the shuffle'],
+  ['task-organ.jpg', 'Music Room: play the organ, and others can hear a miss'],
+  ['map.jpg', 'The map: four floors, tap a room to walk there'],
+  ['alibi.jpg', 'The Round Table opens: where were you at each bell?'],
+  ['table-talk.jpg', 'Talk: alibis, accusations, a lie or two'],
+  ['slate.jpg', 'Chalk a sealed slate: the contract counts it'],
+  ['night.jpg', 'Night: watch the halls from bed, or walk them'],
+  ['flood-run.jpg', 'Day 2: the Hollow flood the castle, so run for the stations'],
+]
+const STEPS: [string, string, string][] = [
+  ['OPEN YOUR LETTER', 'The contract deals it sealed: Keeper or Hollow. Only the Hollow know each other.', 'seal'],
+  ['WORK THE DAY', 'Walk four floors and do room tasks: each one fills the castle’s bar. Pick up silver and buy a shield, an antidote, a dagger or poison.', 'chest'],
+  ['WATCH', 'Who lingered at a task and the bar didn’t move? Who carried red candles? Three bells a day: note where everyone was.', 'candle'],
+  ['THE ROUND TABLE', 'Give your alibi, then talk: type, or hold the mic. Everyone chalks a sealed slate; the most-named guest is banished.', 'bell'],
+  ['NIGHT', 'Keepers sleep or walk the dark halls and spot cloaked figures. The Hollow slip out unseen to the Turret altar and choose a victim. A red letter may arrive.', 'moon'],
+]
+const KEYS: [string, [string, string, string][]][] = [
+  ['EVERYONE', [['W A S D / ↑ ↓ ← →', 'phone: drag', 'Walk'], ['SHIFT', 'phone: —', 'Run by day, sneak by night'], ['E / SPACE', 'phone: the USE button', 'Use a station, talk, hide, sleep at your bed'], ['M', 'phone: map button', 'Map: click or tap a room to walk there'], ['G', 'phone: —', 'Walk to your nearest task (or flood station)'], ['T', 'phone: tasks button', 'Your task list'], ['N', 'phone: book button', 'Your notebook: clues, alibis, findings'], ['ENTER', 'phone: send', 'Send a line at the table']]],
+  ['HOLLOW ONLY', [['K', 'phone: STAB button', 'Stab the guest beside you (needs a dagger, unseen)'], ['P', 'phone: POISON button', 'Poison this room’s station (needs poison)'], ['F', 'phone: FLOOD button', 'Start the flood (from day 2, once a day)'], ['B', 'phone: —', 'Bar a door shut (two a day)']]],
+  ['ROOM TASKS', [['CLICK / TAP', '', 'Most tasks'], ['1 2 3 4', '', 'Organ lanes, hymn panes'], ['A / D', '', 'Tomb lid rhythm'], ['← →', '', 'Safe dial, stew pot'], ['SPACE', '', 'Bell rope, lock pick']]],
+]
+const ITEMS: [string, number, string, string, string][] = [
+  ['Shield', SHIELD_COST, 'KEEPER', 'Turns one blade at night, if you are in your bed.', 'shield'],
+  ['Antidote', ANTIDOTE_COST, 'KEEPER', 'Cures one poisoning.', 'drop'],
+  ['Dagger', DAGGER_COST, 'HOLLOW', 'One silent stab by day: K beside a guest nobody else can see.', 'dagger'],
+  ['Poison', POISON_COST, 'HOLLOW', 'Taint a room’s station: the next guest to work it pays. P in a room.', 'poison'],
+]
+function titleHTML(panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) {
   const info = chainMeta
   const hero = `<p class="kicker">— A SEALED INVITATION HAS ARRIVED</p>
       <h1 class="tpitch"><span>A table of strangers.</span><span>Some are <em>Hollow</em>.</span><span>One slate before dawn.</span></h1>
       <p class="tlede">Do the castle’s tasks, read the ledgers, watch who lingers by the red candles, and decide who deserves to stay. Every secret stays sealed until the Chronicle.</p>
       <div class="tcta">
         <button class="twaxbtn" data-act="play"><span class="wseal">${ico('seal', 24)}</span>ENTER THE CASTLE</button>
-        <button class="tpaper" data-act="tgo" data-id="2">WATCH THE CHRONICLE</button>
+        <button class="tpaper" data-act="tgo" data-id="3">SEE IT PLAY ↓</button>
       </div>
-      ${acct ? `<p class="tsigned">${ico('key', 16)} Signed in as <b>${esc(myName || acct.profile.name)}</b> · <button data-act="lobby">YOUR LOBBY ▸</button></p>`
-        : `<div class="tsign">${gsiId ? '<div id="gsiSlot"></div>' : ''}<span>${gsiId ? 'Sign in to keep your record and game wallet on every device, or ' : ''}press <b>Enter the castle</b> to play as a guest at once.</span>
-          <button class="tmback" data-act="party">play with friends, or with your own wallet ▸</button></div>`}
-      ${acct ? '' : backHTML()}
+      ${known() ? `<p class="tsigned">${ico('key', 16)} ${acct ? 'Signed in as' : 'Wallet connected:'} <b>${esc(myName || acct?.profile.name || ownAddr.slice(0, 6) + '…' + ownAddr.slice(-4))}</b> · <button data-act="lobby">YOUR LOBBY ▸</button></p>`
+        : `<p class="tsign"><span>Quick play as a guest, sign in with Google, or connect a wallet: you choose at the door.</span></p>`}
+      ${known() ? '' : backHTML()}
       <p class="tchips"><span>PRIVATE ROLES</span><span>SECRET SLATES</span><span>SEALED BY ZAMA FHE</span></p>
       <div class="tbarhook"><b>THE CASTLE’S TASK BAR</b><div class="tbarw"><div class="tbarf"></div>${[0, 1, 2, 3].map(i => `<i style="--i:${i}"></i>`).join('')}</div><span>Every guest works. Not every guest is helping.</span></div>`
   const card = (k: string, t: string, d: string, icon: string) => `<article class="tcard"><span class="tnum">${k}</span>${ico(icon, 32)}<h3>${t}</h3><p>${d}</p></article>`
@@ -2316,10 +2339,10 @@ function titleHTML(panel: 'party' | 'mode' | 'guest' | 'setup' | 'room' | 'lobby
   const chron = [['DAY 2', 'Lena stood at the Kitchen task a whole bell. The bar did not move.'], ['NIGHT 2', 'Three candles burned on the Turret altar. The Hollow chose Theo.'],
     ['THE SLATE', 'Five chalked Theo. Theo was banished.'], ['THE TRUTH', 'Theo was a Keeper. Lena was Hollow all along.']]
   return `<div class="titlescr">
-    <header class="tbar"><b class="tlogo">${ico('candle', 16)} HOLLOWMERE</b><nav><button data-act="tgo" data-id="0">HOW IT WORKS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button></nav></header>
+    <header class="tbar"><b class="tlogo">${ico('candle', 16)} HOLLOWMERE</b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button></nav></header>
     <p class="phonenote">Best on a computer. On a phone: drag to walk, tap to act, tap a room on the map to go there.</p>
     <section class="thero">
-      <div class="tmenu">${panel === 'setup' ? setupHTML() : panel === 'mode' ? modeHTML() : panel === 'guest' ? guestHTML() : panel === 'party' ? partyHTML() : panel === 'room' ? roomHTML() : panel === 'lobby' && acct ? lobbyHTML() : hero}</div>
+      <div class="tmenu">${panel === 'setup' ? setupHTML() : panel === 'mode' ? modeHTML() : panel === 'guest' ? guestHTML() : panel === 'room' ? roomHTML() : panel === 'lobby' && known() ? lobbyHTML() : hero}</div>
       ${tableHTML()}
       <div class="tidle"><span>${ico('bell', 32)}</span><p>Someone has been awake.</p></div>
     </section>
@@ -2327,6 +2350,17 @@ function titleHTML(panel: 'party' | 'mode' | 'guest' | 'setup' | 'room' | 'lobby
       <div class="tcards">${card('01', 'WORK', 'Every guest gets a task list. Keepers’ tasks fill the castle’s bar, and a full bar wins it for them. The Hollow only pretend.', 'chest')}
         ${card('02', 'WATCH', 'Four floors, three bells. Ledgers count who stood where. Red candles go missing. Someone lingers too long at a station.', 'candle')}
         ${card('03', 'DECIDE', 'At the round table, accuse and chalk a slate. Banish the Hollow before they match the Keepers in number.', 'bell')}</div></section>
+    <section class="tsec" id="t-3"><p class="kicker">— SEE IT PLAY</p><h2>A castle, a table, a night.</h2>
+      <div class="tvid"><video src="/media/gameplay.mp4" poster="/media/table-talk.jpg" autoplay muted loop playsinline preload="metadata" onerror="this.parentElement.hidden=true"></video></div>
+      <div class="tshots"><div class="tshotrow">${[...SHOTS, ...SHOTS].map(([f, c]) => `<figure><img src="/media/${f}" alt="${esc(c)}" loading="lazy"><figcaption>${esc(c)}</figcaption></figure>`).join('')}</div></div></section>
+    <section class="tsec" id="t-4"><p class="kicker">— HOW TO PLAY</p><h2>One day in Hollowmere.</h2>
+      <ol class="tsteps">${STEPS.map(([t, d, i], n) => `<li style="--i:${n}">${ico(i, 32)}<b>${n + 1}. ${t}</b><span>${d}</span></li>`).join('')}</ol>
+      <div class="twin"><div><b class="gold">KEEPERS WIN</b><span>when the castle’s task bar is full, or every Hollow is banished.</span></div><div><b class="red">HOLLOW WIN</b><span>when they match the Keepers in number.</span></div></div></section>
+    <section class="tsec" id="t-5"><p class="kicker">— CONTROLS</p><h2>Keys, taps, and what they do.</h2>
+      <div class="tkeys">${KEYS.map(([who, rows]) => `<div class="tkcol"><h3>${who}</h3>${rows.map(([k, ph, d]) => `<p><span class="kk">${k.split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join('')}</span><span class="kd">${esc(d)}<small>${esc(ph)}</small></span></p>`).join('')}</div>`).join('')}</div>
+      <p class="kicker" style="margin-top:28px">— SILVER AND THE SHOP</p>
+      <div class="titems">${ITEMS.map(([n, c, who, d, i]) => `<article>${ico(i, 32)}<b>${n}</b><em class="${who === 'HOLLOW' ? 'red' : 'gold'}">${who} · ${c} SILVER</em><span>${d}</span></article>`).join('')}</div>
+      <p class="tnote">Silver is shared and first-come: purses and stray coins lie around the castle. Gold is only the castle’s task bar.</p></section>
     <section class="tsec" id="t-1"><p class="kicker">— THE SEALED TRUTH</p><h2>Nothing is shown until it has to be.</h2>
       <div class="tcards">${locked('YOUR LETTER', 'Keeper or Hollow. Dealt by the contract, so nobody picks.')}${locked('YOUR SLATE', 'Counted while still encrypted. Only the banished name comes out.')}${locked('THE NIGHT', 'Kills, watches and candles stay hidden even from the chain.')}</div>
       <p class="tnote">Every role, slate and night move is encrypted with <b class="gold">Zama FHE</b> before it leaves your tab. The Hollowmere contract counts and decides without ever seeing them. No wallet to install: one is made and funded in this tab.${info?.hollowmere ? ` <span class="muted">Contract on ${esc(String(info.network ?? 'Sepolia'))}: ${explorer() ? `<a class="gold" href="${explorer()}/address/${esc(info.hollowmere)}" target="_blank" rel="noopener"><code>${esc(info.hollowmere.slice(0, 10))}…${esc(info.hollowmere.slice(-6))}</code> ↗</a>` : `<code>${esc(info.hollowmere.slice(0, 10))}…${esc(info.hollowmere.slice(-6))}</code>`}</span>` : ''}</p></section>
@@ -2633,10 +2667,10 @@ function sheetHTML(): string {
         ? `${label('YOUR LETTER')}<div class="reward trap"><div class="burst">${ico('dagger', 64)}</div><h2 class="red">Your page bleeds red</h2><p>You are <b class="red">HOLLOW</b>. The castle belongs to you already. Make the Keepers doubt each other.</p><p>${g.knownPartners().length ? `There are <b class="red">${g.hollowCount}</b> of you. Your letter names the others: ${partnerLine()}. Tonight the Hollow meet at the Turret altar.` : g.partners().length ? `There are <b class="red">${g.hollowCount}</b> of you, and the letter names nobody. You are the <b class="red">${esc(g.sigil.get(g.seat) ?? '')}</b>. Tonight the Hollow meet, hooded, at the Turret altar.` : 'You walk alone.'}</p>
            <ol class="hjob"><li><b>Take red candles</b> you find around the castle (Keepers snuff them).</li><li><b>Light them on the Turret altar the same day</b>: in by the red-glowing bookcase in the Library. A pocketed candle burns out at dusk. While you carry one, the compass and <b>G</b> lead to the altar.</li><li><b>${CANDLES} red candles</b> appear around the castle each day. <b>${g.candleNeed} lit</b> on the altar = a kill tonight, from the very first night. Never chalk your partner; blend in at the table.</li></ol>
            <p class="muted">Also: fake or botch room tasks, forge letters.</p>
-           ${guest() ? '<button class="btn" disabled>THE HOST BEGINS DAY 1</button>' : '<button class="btn" data-act="day1">BEGIN DAY 1</button>'}</div>`
+           ${guest() ? '<button class="btn" disabled>THE HOST BEGINS DAY 1</button>' : '<button class="btn" data-act="day1" data-auto="20">BEGIN DAY 1</button>'}</div>`
         : `${label('YOUR LETTER')}<div class="reward"><div class="burst">${ico('letter', 64)}</div><h2>The page is blank</h2><p>You are a <b class="gold">KEEPER</b>. The castle still has a chance. Find the Hollow.</p>
            <p>${g.hollowCount === 1 ? 'One of the Hollow walks' : `${['', 'One', 'Two', 'Three', 'Four'][g.hollowCount]} Hollow walk`} among the guests. They need ${g.candleNeed} red ritual candle${g.candleNeed === 1 ? '' : 's'} to kill each night (${CANDLES} appear around the castle each day, from day 1): take every one you find. Do your tasks to fill the castle’s bar, accuse with evidence, and banish them.</p>
-           ${guest() ? '<button class="btn" disabled>THE HOST BEGINS DAY 1</button>' : '<button class="btn" data-act="day1">BEGIN DAY 1</button>'}</div>`
+           ${guest() ? '<button class="btn" disabled>THE HOST BEGINS DAY 1</button>' : '<button class="btn" data-act="day1" data-auto="20">BEGIN DAY 1</button>'}</div>`
     case 'breakfast': {
       const log = g.log, came = g.alive
       const dead = log.murdered !== null ? g.players[log.murdered] : null
@@ -2759,3 +2793,9 @@ window.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'v' && !e.
 window.addEventListener('keyup', e => { if (e.key.toLowerCase() === 'v' && !micLatch) ptt(false) })
 // dev only (never in the production build): lets a playtest script drive whole days
 if (import.meta.env.DEV) Object.assign(window, { hm: { act, callTable, flood, g: () => g, proof: () => proof, sheet: () => sheet } })
+// dev only (never in the built site): lets tools/capture drive the castle offline for the landing page's screenshots and video
+if (import.meta.env.DEV) (window as unknown as { __hm: object }).__hm = {
+  get g() { return g }, scene, act, render, callTable, playRoom, toggleMap, flood,
+  offline(role?: 'keeper' | 'hollow', pick = 'Mira') { sealedOn = false; myPick = pick; myName = pick; applyPick(); party = 'solo'; sheet = null; run('start', role); watch(); render() },
+  setDay(sec: number) { dayLeft = sec },
+}
