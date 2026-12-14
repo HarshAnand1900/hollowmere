@@ -4,10 +4,10 @@
 
 Every guest gets a sealed letter: Keeper or Hollow. By day you walk the castle, do room tasks, read the ledgers and watch who lingers by the red candles. At the Round Table you accuse, defend and chalk a slate. At night the Hollow carry candles to the altar and choose a blade. The contract deals the roles, counts the votes and weighs the blade **under encryption**, then publishes only the verdict, with a KMS proof checked on chain.
 
-- **Play:** https://16-179-118-232.sslip.io (no wallet needed; the house pays the gas)
+- **Play:** https://hollowmere-fhe.duckdns.org (no wallet needed; the house pays the gas; also at https://16-179-118-232.sslip.io)
 - **Contract (Sepolia):** [`0xF169C618A5F511363B1c6e49890EA02EAe6D36f3`](https://sepolia.etherscan.io/address/0xF169C618A5F511363B1c6e49890EA02EAe6D36f3#code), source verified on Etherscan (also on [Blockscout](https://eth-sepolia.blockscout.com/address/0xF169C618A5F511363B1c6e49890EA02EAe6D36f3)).
 - **Code:** `chain/contracts/Hollowmere.sol` (the contract), `app/` (the game)
-- **Verify a finished game, no wallet:** [game #37](https://16-179-118-232.sslip.io/?verify=37) · [game #45](https://16-179-118-232.sslip.io/?verify=45). The page reads every verdict's proof transaction from Sepolia, asks Zama's KMS to publicly decrypt the roles, and checks each banishment and the winner against them. Same check in a terminal: `cd app && node --experimental-strip-types tools/verify.ts 45`. Every Chronicle links its own game's page.
+- **Verify a finished game, no wallet:** [game #37](https://hollowmere-fhe.duckdns.org/?verify=37) · [game #45](https://hollowmere-fhe.duckdns.org/?verify=45). The page reads every verdict's proof transaction from Sepolia, asks Zama's KMS to publicly decrypt the roles, and checks each banishment and the winner against them. Same check in a terminal: `cd app && node --experimental-strip-types tools/verify.ts 45`. Every Chronicle links its own game's page.
 
 ## Would it break if it were public?
 
