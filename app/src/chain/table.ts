@@ -1,6 +1,7 @@
 /** Your side of a sealed table, in the browser. Your wallet and FHE keys live only in this tab: your role, slate and
  *  night move leave it encrypted. The bot runner (server) plays the bot seats with their own wallets. */
 import { ethers } from 'ethers'
+import { SPARE } from './verdict.ts'
 import { Seat, type ChainInfo, type DayMove, type NightMove, type DayResult, type NightResult, type Stage } from './client.ts'
 
 /** A sealed phase's progress, for the sealing card: 'mine' (your move landed) plus the runner's stages. */
@@ -80,7 +81,9 @@ export async function joinSealed(id: string, contract: string, chainOf: number[]
 }
 /** A friend's own slate and night move go on chain from their own tab; the host's runner closes the phase when all are in. */
 export const myDay = (s: Sealed, m: DayMove) => s.seat.sendDay({ ...m, slate: slot(s, m.slate) })
-export const myNight = (s: Sealed, m: NightMove) => s.seat.sendNight({ blade: slot(s, m.blade), vigil: slot(s, m.vigil), letter: slot(s, m.letter) })
+const nightFix = (s: Sealed, m: NightMove) => ({ blade: spareSlot(s, m), vigil: slot(s, m.vigil), letter: slot(s, m.letter) })
+const spareSlot = (s: Sealed, m: NightMove) => { const b = slot(s, m.blade); return b !== null && m.spare ? b + SPARE : b }
+export const myNight = (s: Sealed, m: NightMove) => s.seat.sendNight(nightFix(s, m))
 
 function tracker(progress?: Progress) {
   let mine = false, server: Stage[] = []
@@ -102,7 +105,7 @@ export async function sealedDay(s: Sealed, mine: DayMove | null, bots: Record<nu
 }
 
 export async function sealedNight(s: Sealed, mine: NightMove | null, bots: Record<number, NightMove>, progress?: Progress): Promise<NightResult> {
-  const fix = (m: NightMove) => ({ blade: slot(s, m.blade), vigil: slot(s, m.vigil), letter: slot(s, m.letter) })
+  const fix = (m: NightMove) => nightFix(s, m)
   const moves = Object.fromEntries(Object.entries(bots).map(([e, m]) => [s.toChain(+e), fix(m)]))
   const track = tracker(progress)
   const [r] = await Promise.all([post<NightResult>('night', { id: s.id, moves }, track.server), mine ? s.seat.sendNight(fix(mine)).then(track.mine) : track.mine()])
@@ -118,6 +121,11 @@ export async function sealedDawn(s: Sealed): Promise<Set<number>> {
 /** Your room task, scored 0..3, rolls for a relic on chain. Only you can read what it found. */
 export const sealedSearch = (s: Sealed, score: number) => s.seat.search(score)
 export const sealedRelic = (s: Sealed) => s.seat.myRelic()
+/** Your Lantern relic, raised at a guest (engine seat). 0 no Lantern, 1 a Keeper, 2 Hollow. */
+export const sealedLantern = (s: Sealed, target: number) => s.seat.lantern(s.toChain(target))
+
+/** Your Séance over 1-3 guests (engine seats): 0 refused, 1 none of them Hollow, 2 at least one. */
+export const sealedSeance = (s: Sealed, guests: number[]) => s.seat.seance(guests.map(e => s.toChain(e)))
 
 /** After the game every role is publicly decryptable: the Chronicle reads the truth from the chain. */
 export async function sealedChronicle(s: Sealed) {

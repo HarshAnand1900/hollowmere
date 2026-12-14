@@ -1,6 +1,7 @@
 import { expect } from "chai";
 import { ethers, fhevm, network } from "hardhat";
 import { NONE, Table, type DayMove, type NightMove } from "./harness";
+import { FhevmType } from "@fhevm/hardhat-plugin";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import type { nightVerdict as NV } from "../../app/src/chain/verdict";
@@ -67,14 +68,15 @@ describe("Hollowmere (FHE)", function () {
   });
 
   describe("the Round Table (slates)", () => {
-    it("banishes the most-chalked seat and reveals only their role", async () => {
+    it("banishes the most-chalked seat and keeps their role sealed", async () => {
       const t = await Table.open(9, 2);
       const { r, hollow } = await rolesOf(t);
       const target = hollow[0];
       const moves = Object.fromEntries(t.seats.map((_, i) => [i, { slate: i === target ? (target + 1) % 9 : target }]));
       const out = await t.day(moves);
       expect(out.banished).to.equal(target);
-      expect(out.wasHollow).to.equal(r[target]);
+      expect(r[target]).to.equal(true);
+      await expect(fhevm.publicDecryptEbool(await t.c.roleHandle(t.id, target)), "nobody may read the banished role").to.be.rejected;
       expect((await t.alive())[target]).to.equal(false);
     });
 
@@ -82,6 +84,15 @@ describe("Hollowmere (FHE)", function () {
       const t = await Table.open(8, 2);
       const moves = Object.fromEntries(t.seats.map((_, i) => [i, { slate: i < 4 ? 6 : 7 }]));
       expect((await t.day(moves)).banished).to.equal(NONE);
+    });
+
+    it("a split chalk at night spares everyone", async () => {
+      const t = await Table.open(9, 2, 2);
+      const { hollow, keepers } = await rolesOf(t);
+      await t.day({ [hollow[0]]: { candles: 3 } });
+      const r = await t.night({ [hollow[0]]: { blade: keepers[0] }, [hollow[1]]: { blade: keepers[1] } });
+      expect(r.victim).to.equal(NONE);
+      expect(r.held, "nothing was coming, so no vigil held").to.equal(false);
     });
 
     it("more blank slates than any name banishes nobody", async () => {
@@ -142,6 +153,21 @@ describe("Hollowmere (FHE)", function () {
       expect(out.victim).to.equal(keepers[0]); // the partner chalk added nothing; the Hollow "vigil" didn't block
     });
 
+    it("the dagger or the poison (SPARE + seat) kills without candles, past a vigil and a Ward, twice a game at most", async () => {
+      const t = await Table.open(9, 2, 2);
+      const { hollow, keepers } = await rolesOf(t);
+      const SPARE = Number(await t.c.SPARE());
+      await t.day(); // no candles at all
+      let out = await t.night({ [hollow[0]]: { blade: SPARE + keepers[0] }, [keepers[1]]: { vigil: keepers[0] } });
+      expect(out).to.deep.equal({ victim: keepers[0], held: false });
+      await t.day();
+      expect((await t.night({ [hollow[1]]: { blade: SPARE + keepers[1] } })).victim).to.equal(keepers[1]);
+      await t.day();
+      expect((await t.night({ [hollow[0]]: { blade: SPARE + keepers[2] } })).victim).to.equal(NONE); // both spent
+      await t.day();
+      expect((await t.night({ [keepers[3]]: { blade: SPARE + keepers[2] } })).victim).to.equal(NONE); // and a Keeper's never counted
+    });
+
     it("a Keeper's blade counts for nothing", async () => {
       const t = await Table.open(9, 2, 2);
       const { hollow, keepers } = await rolesOf(t);
@@ -185,6 +211,25 @@ describe("Hollowmere (FHE)", function () {
   });
 
   describe("relics (encrypted odds)", () => {
+    it("a Lantern shows one guest's true role to its holder alone, then burns out", async () => {
+      const t = await Table.open(9, 2, 2);
+      const { hollow, keepers } = await rolesOf(t);
+      let holder = -1;
+      for (let day = 0; day < 6 && holder < 0; day++) {
+        for (const k of keepers) for (let s = 0; s < 3 && holder < 0; s++) if ((await t.search(k, 3)) === 3) holder = k;
+        if (holder < 0) { await t.day(); await t.night(); }
+      }
+      expect(holder, "no Lantern turned up in 6 days of perfect searches").to.be.at.least(0);
+      const other = keepers.find((k) => k !== holder)!;
+      expect(await t.lantern(other, hollow[0]), "no Lantern in your pocket reads 0").to.equal(0);
+      expect(await t.lantern(holder, hollow[0])).to.equal(2);
+      expect(await t.relic(holder), "the Lantern burned out").to.equal(0);
+      expect(await t.lantern(holder, other), "a burnt Lantern reads 0").to.equal(0);
+      await expect(fhevm.userDecryptEuint(FhevmType.euint8, await t.c.litHandle(t.id, holder), t.addr, t.seats[other])).to.be.rejected; // nobody else can read it
+      await expect(t.c.connect(t.seats[holder]).raiseLantern(t.id, holder)).to.be.revertedWithCustomError(t.c, "BadSetup");
+      await expect(t.c.connect(t.outsider).raiseLantern(t.id, 0)).to.be.revertedWithCustomError(t.c, "NotSeated");
+    });
+
     it("public odds, private results: a perfect task finds about half the time, a failed one never, a Hollow never", async () => {
       const t = await Table.open(9, 2, 2);
       const { hollow, keepers } = await rolesOf(t);
@@ -238,7 +283,6 @@ describe("Hollowmere (FHE)", function () {
       const { hollow, keepers } = await rolesOf(t);
       const [gone, left] = hollow;
       await t.day(Object.fromEntries(t.seats.map((_, i) => [i, { slate: gone, candles: i === left ? 1 : 0 }])));
-      expect((await t.c.state(t.id)).letterOpen).to.equal(true);
       const target = keepers.find((k) => k !== gone)!;
       await t.night({ [left]: { letter: target }, [keepers[3]]: { letter: keepers[4] } }); // a Keeper's letter is a dud
       expect(await t.lettered(target)).to.equal(true);
@@ -246,7 +290,7 @@ describe("Hollowmere (FHE)", function () {
       await t.day({ [target]: { join: true }, [keepers[4]]: { join: true } }); // only the lettered "yes" counts
       expect(await t.role(target)).to.equal(true);
       expect(await t.role(keepers[4])).to.equal(false);
-      const all = [gone, left, target].sort((a, b) => a - b); // the banished Hollow's role is public already
+      const all = [gone, left, target].sort((a, b) => a - b); // the banished Hollow stays in the mask, sealed like the rest
       expect(await t.mates(target)).to.deep.equal(all);
       expect(await t.mates(left)).to.deep.equal(all);
     });
@@ -258,7 +302,37 @@ describe("Hollowmere (FHE)", function () {
       await t.night({ [hollow[1]]: { letter: keepers[0] } });
       await t.day({ [keepers[0]]: { join: false } });
       expect(await t.role(keepers[0])).to.equal(false);
-      expect((await t.c.state(t.id)).letterOpen).to.equal(false);
+      await t.night({ [hollow[1]]: { letter: keepers[1] } }); // a second letter finds the seal already broken
+      expect(await t.lettered(keepers[1])).to.equal(false);
+    });
+
+    it("banishing a Keeper opens no letter, and nobody can tell from the chain", async () => {
+      const t = await Table.open(9, 2, 9);
+      const { hollow, keepers } = await rolesOf(t);
+      await t.day(Object.fromEntries(t.seats.map((_, i) => [i, { slate: i === keepers[0] ? keepers[1] : keepers[0] }])));
+      await t.night({ [hollow[0]]: { letter: keepers[2] } });
+      expect(await t.lettered(keepers[2])).to.equal(false);
+    });
+  });
+
+  describe("the Séance (encrypted question, private answer)", () => {
+    it("tells only the asker whether any of up to 3 guests is Hollow, once a game", async () => {
+      const t = await Table.open(9, 2);
+      const { hollow, keepers } = await rolesOf(t);
+      expect(await t.seance(keepers[0], [keepers[1], keepers[2], hollow[1]])).to.equal(2);
+      expect(await t.seance(keepers[1], [keepers[2], keepers[3]])).to.equal(1);
+      expect(await t.seance(keepers[2], [0, 1, 2, 3]), "4 guests: refused, no free census").to.equal(0);
+      expect(await t.seance(keepers[3], []), "nobody named: refused").to.equal(0);
+      await expect(t.seance(keepers[0], [hollow[0]])).to.be.revertedWithCustomError(t.c, "SeanceUsed");
+      await expect(fhevm.userDecryptEuint(FhevmType.euint8, await t.c.spiritHandle(t.id, keepers[0]), t.addr, t.seats[keepers[1]])).to.be.rejected;
+      await expect(t.c.connect(t.outsider).seance(t.id, ethers.ZeroHash, "0x")).to.be.revertedWithCustomError(t.c, "NotSeated");
+    });
+
+    it("speaks to the dead: a banished guest's sealed role still answers", async () => {
+      const t = await Table.open(9, 2, 9);
+      const { hollow, keepers } = await rolesOf(t);
+      await t.day(Object.fromEntries(t.seats.map((_, i) => [i, { slate: i === hollow[0] ? keepers[0] : hollow[0] }])));
+      expect(await t.seance(keepers[0], [hollow[0]])).to.equal(2);
     });
   });
 
@@ -309,7 +383,7 @@ describe("Hollowmere (FHE)", function () {
       for (const i of await t.living()) await t.sendDay(i, { slate: 0 });
       await t.c.closeDay(t.id);
       const r = await t.decryptPending();
-      const fake = ethers.AbiCoder.defaultAbiCoder().encode(["uint8", "bool", "uint8", "uint8"], [5, false, 0, 0]);
+      const fake = ethers.AbiCoder.defaultAbiCoder().encode(["uint8", "uint8", "uint8"], [5, 0, 0]);
       await expect(t.c.resolveDay(t.id, fake, r.decryptionProof)).to.be.reverted;
       await t.c.resolveDay(t.id, r.abiEncodedClearValues, r.decryptionProof);
     });
@@ -323,7 +397,7 @@ describe("Hollowmere (FHE)", function () {
       const target = keepers.find((k) => k !== 0)!;
       // the Hollow light the altar; everyone chalks a Keeper, who is banished
       const day = await t.day(Object.fromEntries(t.seats.map((_, i) => [i, { slate: target, candles: hollow.includes(i) ? 1 : 0 }])));
-      expect(day).to.deep.equal({ banished: target, wasHollow: false, botches: 0 });
+      expect(day).to.deep.equal({ banished: target, botches: 0 });
       const victim = keepers.find((k) => k !== target)!;
       const night = await t.night(Object.fromEntries(hollow.map((h) => [h, { blade: victim }])));
       expect(night).to.deep.equal({ victim, held: false });
@@ -351,6 +425,8 @@ describe("Hollowmere (FHE)", function () {
     await t.useOperator(); // the bots go through the runner, the human (seat 0) sends its own: both paths measured
     const { hollow, keepers } = await rolesOf(t);
     await t.search(keepers[0], 3);
+    await t.lantern(keepers[0], hollow[0]);
+    await t.seance(keepers[2], [0, 5, 11]);
     await t.day(Object.fromEntries(t.seats.map((_, i) => [i, { slate: hollow[0], candles: 1 }])));
     await t.night({ [hollow[1]]: { blade: keepers[0], letter: keepers[1] } });
     await t.day({ [keepers[1]]: { join: true } }); // closeDay with a recruit: the heaviest close

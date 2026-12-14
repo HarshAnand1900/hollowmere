@@ -511,6 +511,15 @@ button.vcard:hover { box-shadow: 0 0 0 2px #000, inset 0 0 0 2px var(--gold); }
 .chat { display: flex; flex-direction: column; min-height: 0; max-height: min(66vh, 620px); background: #0f0b09; box-shadow: 0 0 0 2px #000, 0 0 0 4px #3a2a1a; }
 .chathead { display: flex; align-items: center; gap: 6px; padding: 8px 10px; font: .7rem var(--px); letter-spacing: .1em; color: var(--gold); background: #1a120c; border-bottom: 2px solid #000; }
 .chathead span { margin-left: auto; color: var(--muted); font-size: .6rem; }
+.chat.htable { max-height: 280px; margin: 10px 0; box-shadow: 0 0 0 2px #000, 0 0 0 4px #5a1420; }
+.chat.htable .bub { background: #2a1014; color: #f2e8d0; }
+.say { padding: 8px 10px; background: #1a120c; border-top: 2px solid #000; }
+.say #talkT { display: block; font: .6rem var(--px); letter-spacing: .1em; color: var(--gold); margin-bottom: 6px; }
+.say #talkT.red { color: #ff5d6c; }
+.sayrow { display: flex; gap: 6px; }
+.sayrow input { flex: 1; min-width: 0; padding: 7px 8px; font: .85rem 'Pixelify Sans', monospace; color: #f2e8d0; background: #0a0706; border: 2px solid #3a2a1a; outline: none; }
+.sayrow input:focus { border-color: var(--gold); }
+.sayrow input:disabled { opacity: .5; }
 .feed { flex: 1; overflow-y: auto; padding: 10px 8px 14px; display: flex; flex-direction: column; gap: 8px; scroll-behavior: smooth; }
 .feed .sys { align-self: center; max-width: 92%; padding: 6px 10px; background: #2a2018; color: #cbb89a; font-size: .74rem; text-align: center; box-shadow: 0 0 0 2px #000; }
 .feed .sys p { margin: 2px 0; }
@@ -658,6 +667,7 @@ button.vcard:hover { box-shadow: 0 0 0 2px #000, inset 0 0 0 2px var(--gold); }
 .twaxbtn.crack .wseal { animation: crack .5s steps(6) forwards; }
 @keyframes crack { 30% { transform: scale(1.5) rotate(-14deg); filter: brightness(1.8); } 60% { transform: scale(1.2) rotate(10deg); clip-path: polygon(0 0, 46% 0, 52% 50%, 40% 100%, 0 100%, 54% 100%, 60% 50%, 50% 0, 100% 0, 100% 100%); } 100% { transform: scale(.2) rotate(50deg) translateY(30px); opacity: 0; } }
 .twaxbtn:disabled { filter: grayscale(.8) brightness(.6); cursor: default; animation: none; }
+.twaxbtn.redwax { background: #7a1424; color: #f2e8d0; }
 .twaxbtn.wide { width: 100%; justify-content: center; }
 /* the invitation letter unfolds over the left side */
 .tletter { position: relative; max-width: 460px; padding: 34px 28px 18px; color: #2a1d10; background: linear-gradient(180deg, #f3e7cb, #dfc99e 70%, #cfb685); box-shadow: 0 0 0 3px #000, inset 0 0 0 3px var(--bronze), inset 0 0 40px #8a6a3e55, 10px 10px 0 #0009; transform-origin: 50% 0; animation: unfold .7s steps(7) backwards; }

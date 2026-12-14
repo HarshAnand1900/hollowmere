@@ -225,7 +225,9 @@
  ],
  "Ravi|Honestly I’ve got nothing solid. Asha just feels off to me.": [
   "Honestly I've got nothing solid. Asha just feels off to me.",
-  "Theo, being in the Crypt doesn't make me guilty of anything. Asha feels like an easier target than the real mess."
+  "Theo, being in the Crypt doesn't make me guilty of anything. Asha feels like an easier target than the real mess.",
+  "Honestly I've got nothing solid yet. Asha just feels off to me.",
+  "Mira's Library sighting is the only real claim so far, so I want the ledger checked. Lena, I'm not sold on your Mira read yet."
  ],
  "Elias|Someone botched the day’s room tasks on purpose. No idea who, but my money’s on Asha.": [
   "Someone botched the day's room tasks on purpose. No idea who, but my money's on Asha.",
@@ -700,7 +702,8 @@
  "Theo|Nobody wants to say it, so I will: Ravi.": [
   "Nobody wants to say it, so I will: Ravi.",
   "Ravi is right, I remember seeing him in the Tapestry Gallery too. We need to look closely at who else was moving around.",
-  "Mira, I don't know about Lena yet, but I'm keeping an eye on Ravi's tower visits."
+  "Mira, I don't know about Lena yet, but I'm keeping an eye on Ravi's tower visits.",
+  "Nobody wants to say it, so I'll just say it: Ravi."
  ],
  "Elias|Honestly I’ve got nothing solid. Ravi just feels off to me.": [
   "Honestly I’ve got nothing solid. Ravi just feels off to me.",
@@ -754,7 +757,8 @@
  "Asha|I don’t know. Ravi’s been really quiet today, that’s all.": [
   "I don't really know. Ravi has just been super quiet today, that's all.",
   "Theo, why are you zeroing in on Lena already? Ravi is the one acting shady today.",
-  "I don't know. Ravi's been really quiet today, that's all."
+  "I don't know. Ravi's been really quiet today, that's all.",
+  "Jonah's getting a lot of heat now, but I'm still not sold on Ravi. His Lena accusations sound rehearsed to me, so I'm keeping him in my sights."
  ],
  "Mira|Honestly I’ve got nothing solid. Clara just feels off to me.": [
   "Honestly I’ve got nothing solid. Clara just feels off to me.",
@@ -1093,7 +1097,8 @@
   "Gut feeling? You. Don’t ask me why.",
   "Lena, I am not sure about Jonah yet. Let us wait before locking anyone in.",
   "Gut feeling? You. Don't ask me why.",
-  "You all are focusing on the wrong people. I have my eyes on you, because you've been acting quite strange."
+  "You all are focusing on the wrong people. I have my eyes on you, because you've been acting quite strange.",
+  "I'm with Jonah on this one. You've been quiet at every bell and I can't get a read on you. You, I'm watching you."
  ],
  "Jonah|Someone botched the day’s room tasks on purpose. No idea who, but my money’s on you.": [
   "Someone botched the day’s room tasks on purpose. No idea who, but my money’s on you."
@@ -1142,7 +1147,9 @@
  ],
  "Theo|I keep losing track of Ravi in the halls. Where do they go?": [
   "I keep losing track of Ravi in the halls. Where do they go?",
-  "Mira, why jump straight on Lena when Ravi is right there acting weird?"
+  "Mira, why jump straight on Lena when Ravi is right there acting weird?",
+  "Honestly I keep losing track of Ravi in the halls. Where do you all go?",
+  "Mira, that lines up with the Vault for me. But Ravi's been calling things so fast, I'm watching him more than anyone right now."
  ],
  "Lena|Gut feeling? Mira. Don’t ask me why.": [
   "Gut feeling? Mira. Don’t ask me why.",
@@ -1283,5 +1290,165 @@
  ],
  "Elias|Gut feeling? Lena. Don’t ask me why.": [
   "Mira's candle claim is wild and Lena is just deflecting onto me."
+ ],
+ "Theo|Not accusing anyone yet, but Jonah was in the Bell Tower around bell 1 with me, and the candle in there is missing.": [
+  "Not accusing anyone yet, but Jonah was in the Bell Tower around bell 1 with me, and the candle in there is missing.",
+  "Mira's right to look at Jonah, I was in the Bell Tower at bell 1 and he was there with me, and that candle is gone. Not voting yet though."
+ ],
+ "Ravi|I was in the Battlements around bell 2 this morning and Lena was there too. And now that candle’s gone. Just saying.": [
+  "I was at the Battlements around bell 2 this morning and Lena was there too. And now that candle's gone. Just saying.",
+  "Lena, I wasn't in the Bell Tower, I was at the Battlements around bell 2 and you were there too. That candle's gone now, just saying."
+ ],
+ "Jonah|Pretty sure I saw Mira coming out of the Battlements around bell 2. Funny how that candle disappeared.": [
+  "Pretty sure I saw Mira coming out of the Battlements around bell 2. Funny how that candle disappeared.",
+  "Mira, I'm pretty sure I saw you coming out of the Battlements around bell 2. Funny how that candle disappeared right after."
+ ],
+ "Lena|Ravi, you were in the Bell Tower around bell 1 this morning, right? I saw you. That candle’s gone now.": [
+  "Ravi, you were in the Bell Tower around bell 1 this morning, right? I saw you. That candle's gone now.",
+  "Jonah's got a point about Mira, but Ravi, you were in the Bell Tower around bell 1, right? I saw you there. That candle's gone now."
+ ],
+ "Mira|Ravi agreed with everyone yesterday. Everyone. That’s a strategy, not an opinion.": [
+  "Ravi agreed with everyone yesterday. Everyone. That's a strategy, not an opinion."
+ ],
+ "Asha|Mira’s story keeps getting tidier each time they tell it.": [
+  "Mira's story keeps getting tidier every time she tells it.",
+  "Mira, you're quick to pin this on me. Being in the Library is just my task. Your candle comment feels like a setup, honestly."
+ ],
+ "Lena|Small thing, but Mira never once looked at the candles today.": [
+  "Small thing, but Mira never once looked at the candles today.",
+  "Mira, you jumped on Asha pretty quick. Asha's line about your story sounded like the same move. I'm not buying it yet."
+ ],
+ "Mira|Asha, you were in the Library around bell 2 this morning, right? I saw you.": [
+  "Asha, you were in the Library around bell 2 this morning, right? I saw you.",
+  "Asha, you were in the Library around bell 2 this morning, right? I saw you there. Explain that one."
+ ],
+ "Theo|Pretty sure I saw Jonah coming out of The Vault around bell 1. Funny how that candle disappeared.": [
+  "Pretty sure I saw Jonah coming out of The Vault around bell 1. Funny how that candle disappeared.",
+  "Mira, that's a sharp catch on Asha. I'm pretty sure I saw Jonah coming out of The Vault around bell 1, and that candle disappeared after."
+ ],
+ "Jonah|Theo agreed with everyone yesterday. Everyone. That’s a strategy, not an opinion.": [
+  "Theo agreed with everyone yesterday. Everyone. That's a strategy, not an opinion.",
+  "Yeah, I was in the Vault around then doing my task, Theo. But you're really sure about that candle, which makes me think you're the one hiding something."
+ ],
+ "Theo|I’ll pass for now. If I had to pick, Ravi, but I don’t have to pick yet.": [
+  "I'll pass for now. If I had to pick, it'd be Ravi, but I don't have to pick yet."
+ ],
+ "Mira|Pretty sure I saw Jonah coming out of the Armory around bell 1. Funny how that candle disappeared.": [
+  "Pretty sure I saw Jonah coming out of the Armory around bell 1. Funny how that candle disappeared.",
+  "I think I saw Jonah leaving the Armory around bell 1, and that candle vanished right after. Hard to ignore that one."
+ ],
+ "Lena|Mira, you were in the Armory around bell 1 this morning, right? I saw you. That candle’s gone now.": [
+  "Mira, you were in the Armory around bell 1 this morning, right? I saw you. That candle's gone now.",
+  "Mira, you were in the Armory around bell 1 this morning, right? I saw you, and that candle's gone now. Pointing at Jonah while you were standing there is convenient."
+ ],
+ "Ravi|Not accusing anyone yet, but Asha was in the Observatory around bell 1 with me, and the candle in there is missing.": [
+  "Not accusing anyone yet, but Asha was in the Observatory around bell 1 with me, and that candle's missing too.",
+  "Not accusing anyone yet, but Asha was in the Observatory around bell 1 with me, and the candle in there is missing. Asha, I want to hear your full path today."
+ ],
+ "Asha|Every time something goes wrong, Mira’s somewhere nearby. Coincidence, maybe.": [
+  "Every time something goes wrong, Mira's somewhere nearby. Coincidence, maybe.",
+  "Mira, you're the one throwing Jonah under the bus, and now Lena's on you too. Kinda feels like you're rushing this, honestly."
+ ],
+ "Jonah|Pretty sure I saw Theo coming out of the Wine Cellar around bell 2. Funny how that candle disappeared.": [
+  "Pretty sure I saw Theo coming out of the Wine Cellar around bell 2. Funny how that candle disappeared.",
+  "I'm pretty sure I saw Theo coming out of the Wine Cellar around bell 2. Funny how that candle disappeared right after."
+ ],
+ "Lena|Pretty sure I saw Mira coming out of the Chapel around bell 1.": [
+  "Pretty sure I saw Mira coming out of the Chapel around bell 1.",
+  "Theo, I get why you're watching Ravi, but I saw Mira coming out of the Chapel around bell 1. She's still the one pushing too fast for me."
+ ],
+ "Mira|Not accusing anyone yet, but Asha was in the Chapel around bell 1 with me.": [
+  "Not accusing anyone yet, but Asha was in the Chapel around bell 1 with me.",
+  "I'll just say it. Asha was in the Chapel with me around bell 1. Not calling her Hollow yet, but she's my pick and I want her movements checked."
+ ],
+ "Ravi|Pretty sure I saw Mira coming out of the Chapel around bell 1.": [
+  "Pretty sure I saw Mira coming out of the Chapel around bell 1, so that's worth a look.",
+  "Mira, I saw you coming out of the Chapel around bell 1 too. Lena and I match on that, and Asha's story is still off, but you're my main pick."
+ ],
+ "Asha|If I’m wrong about Mira, I’ll say sorry at breakfast. I don’t think I’m wrong.": [
+  "I mean if I'm wrong about Mira I'll say sorry at breakfast, but I really don't think I am.",
+  "Mira, you keep placing me in the Chapel with you but I don't buy it. Something about your story feels off, and I think you're the one to watch."
+ ],
+ "Asha|I’m watching Ravi. Not accusing. Watching.": [
+  "I'm watching Ravi. Not accusing yet, just watching.",
+  "Yeah, I'm with Theo on this one. Ravi has been pushing hard and it feels off to me. I'm not moving off him."
+ ],
+ "Lena|I saw Asha climb through a hatch in the Kitchen. A hatch nobody else can open. Only the Hollow know those passages.": [
+  "Wait, I think I saw Asha come out of a hatch in the Kitchen. Nobody else can open that thing, only the Hollow know those passages.",
+  "Asha, watching Ravi is convenient. I saw Asha climb through a hatch in the Kitchen, one nobody else can open. Only the Hollow know those passages."
+ ],
+ "Ravi|I saw Asha climb through a hatch in the Kitchen. A hatch nobody else can open. Only the Hollow know those passages.": [
+  "Wait, Lena, you saw Asha in the Kitchen hatch? If only the Hollow know those passages, that's a big deal. Asha, what were you doing down there?",
+  "Lena's right, and I saw the same thing. Asha climbed through a hatch in the Kitchen that nobody else can open. Only the Hollow know those passages, Asha, explain that."
+ ],
+ "Asha|You agreed with everyone yesterday. Everyone. That’s a strategy, not an opinion.": [
+  "You agreed with everyone yesterday. Everyone. That's a strategy, not an opinion.",
+  "Theo, one line about Jonah and a missing candle isn't much. You still look shady to me though, you were quiet all day."
+ ],
+ "Ravi|Pretty sure I saw Lena coming out of the Tapestry Gallery around bell 2. Funny how that candle disappeared.": [
+  "Pretty sure I saw Lena coming out of the Tapestry Gallery around bell 2. Funny how that candle disappeared.",
+  "Pretty sure I saw Lena coming out of the Tapestry Gallery around bell 2. Funny how that candle went missing right after."
+ ],
+ "Jonah|Every time something goes wrong, you’re somewhere nearby. Coincidence, maybe.": [
+  "Every time something goes wrong you're somewhere nearby, Theo. Coincidence, maybe."
+ ],
+ "Lena|Not accusing anyone yet, but Ravi was in the Tapestry Gallery around bell 2 with me, and the candle in there is missing.": [
+  "Not accusing anyone yet, but Ravi was in the Tapestry Gallery around bell 2 with me, and that candle's missing.",
+  "I was in the Tapestry Gallery around bell 2 and Ravi was right there with me, and the candle's gone. I'm not saying more than that yet."
+ ],
+ "Theo|I was in the Linen Room around bell 3 this morning and Jonah was there too. And now that candle’s gone. Just saying.": [
+  "I was in the Linen Room around bell 3 this morning and Jonah was there too. And now that candle's gone. Just saying.",
+  "Ravi feels off is a weak reason, Mira. Honestly, I was in the Linen Room around bell 3 and Jonah was there too. Now that candle's gone, so I'm watching Jonah."
+ ],
+ "Mira|Honestly I’ve got nothing solid. Ravi just feels off to me.": [
+  "Honestly I've got nothing solid. Ravi just feels off to me.",
+  "Ravi was weird at the Crypt, I'm not gonna pretend otherwise. I'm watching him and I'll check the Dungeon before we vote."
+ ],
+ "Lena|Not accusing anyone yet, but Asha was in the Library around bell 1 with me, and the candle in there is missing.": [
+  "Not accusing anyone yet, but Asha was in the Library around bell 1 with me, and the candle in there is missing.",
+  "Asha was in the Library around bell 1 with me, and the candle in there is missing. I'm not saying it's Asha for sure, but I'm watching Asha."
+ ],
+ "Theo|Jonah agreed with everyone yesterday. Everyone. That’s a strategy, not an opinion.": [
+  "Jonah agreed with everyone yesterday. Everyone. That's a strategy, not an opinion.",
+  "I'm starting with Jonah. Nobody's hunch is solid yet, but Jonah was all over the Bell Tower and Gallery and never really explained why."
+ ],
+ "Asha|Not accusing anyone yet, but Lena was in the Library around bell 1 with me, and the candle in there is missing.": [
+  "Not accusing anyone yet, but Lena was in the Library around bell 1 with me, and the candle in there is missing.",
+  "Not accusing yet, but Lena was in the Library around bell 1 with me, and that candle's missing. I'm watching Lena."
+ ],
+ "Theo|I keep losing track of Mira in the halls. Where do they go?": [
+  "I keep losing track of Mira in the halls. Where do they go?",
+  "Mira, you're going after Asha pretty fast. I haven't seen anything solid yet, so I'm not following you there. I'm still looking at you though."
+ ],
+ "Lena|Hold on, Mira. I was in the Music Room at bell 1. You weren’t.": [
+  "Hold on, Mira. I was in the Music Room at bell 1. You weren't.",
+  "Hold on Mira, I was in the Music Room at bell 1 and you weren't there. Theo's been vague too, so I'm not letting this drop."
+ ],
+ "Ravi|I was in the Clock Room around bell 1 this morning and Lena was there too. And now that candle’s gone. Just saying.": [
+  "I was in the Clock Room around bell 1 this morning and Lena was there too. And now that candle's gone. Just saying.",
+  "I was in the Clock Room around bell 1 and Lena was there too. Now that candle's gone. Just saying, Lena."
+ ],
+ "Asha|Not accusing anyone yet, but Mira was in the Library around bell 3 with me, and the candle in there is missing.": [
+  "Not accusing anyone yet, but Mira was in the Library around bell 3 with me, and the candle in there is missing.",
+  "Honestly I don't love this, but I was in the Library around bell 3 and Mira was there with me. That candle's gone now, so I'm watching Mira."
+ ],
+ "Mira|Why would Lena say that? I was there. That’s exactly what a Hollow would try.": [
+  "Why would Lena say that? I was there. That's exactly what a Hollow would try."
+ ],
+ "Asha|Nobody wants to say it, so I will: Jonah.": [
+  "Nobody wants to say it, so I will: Jonah.",
+  "Jonah jumped on me before anyone else even talked. Kinda convenient, don't you think? I'd watch who's so eager to name names."
+ ],
+ "Ravi|Small thing, but Lena never once looked at the candles today.": [
+  "Small thing, but Lena never once looked at the candles today.",
+  "Jonah's got a point about the Ice House, but Lena, I was in the Clock Room and you were there when that candle vanished. I don't buy the Ice House story."
+ ],
+ "Jonah|Pretty sure I saw Asha coming out of the Ice House around bell 1. Funny how that candle disappeared.": [
+  "Wait, Asha, I'm pretty sure I saw you coming out of the Ice House around bell 1. Funny how that candle disappeared.",
+  "Asha, pretty sure I saw you coming out of the Ice House around bell 1. Funny how that candle disappeared right after."
+ ],
+ "Lena|I was in the Ice House around bell 1 this morning and Asha was there too. And now that candle’s gone. Just saying.": [
+  "I was in the Ice House around bell 1 this morning and Asha was there too. And now that candle's gone. Just saying.",
+  "I was at the Ice House around the first bell and Asha was in there too. Then that candle went missing. I'm just saying what I saw."
  ]
 }

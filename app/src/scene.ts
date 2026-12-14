@@ -55,7 +55,9 @@ const NPC_DEFS: [NpcKind, string, string, Area, [Area, number][], [Area, number]
   ['boy', 'Drowned Boy', '#7a9aa8', 'wine', [['wine', 8], ['tunnels', 8], ['icehouse', 6]], [['tunnels', 6], ['cistern', 6], ['wine', 6], ['landing0', 5], ['icehouse', 5]], false, 65],
 ]
 
-export interface Pickup { kind: 'coin' | 'page' | 'candle' | 'gnome'; x: number; y: number; value: number; room?: Room }
+export interface Pickup { kind: 'coin' | 'page' | 'candle' | 'gnome' | 'purse'; x: number; y: number; value: number; room?: Room; pry?: number }
+/** Seconds of standing still on a coin purse to pry it loose: long enough to be seen doing it. */
+export const PRY = 2
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; col: string; size: number; text?: string; g: number }
 
 /** Usable spots that aren't room tasks: the compass never points at them. */
@@ -102,6 +104,7 @@ export class Scene {
   taskAt: (id: number, area: Area) => { x: number; y: number; px: number; py: number; pw: number; real: boolean } | null = () => null
   /** Guests at a station: a ring fills over their head. Real work ends in light the whole room can see; a Hollow's pretence ends in nothing. */
   work = new Map<number, { t: number; dur: number; real: boolean; px: number; py: number; pw: number }>()
+  finished = new Map<number, number>() // a bot that just finished a station: a ✓ floats up for a moment, the same for Keeper and Hollow
   private pending = new Map<number, { px: number; py: number; pw: number; real: boolean }>()
   lightsUp = false
   night = false
@@ -140,6 +143,26 @@ export class Scene {
   onTick: (dt: number) => void = () => {}
   onLocked: (what: string) => void = () => {}
   onPickup: (p: Pickup) => void = () => {}
+  /** Guests struck down by day, where they fell. */
+  bodies: { x: number; y: number; color: string; id: number }[] = []
+  /** A guest fell by day: leave the body where they stood, hide them, and shake the screen if you saw it. */
+  fall(id: number) {
+    const a = this.actors.get(id)
+    if (!a) return false
+    this.bodies.push({ x: a.x, y: a.y, color: a.color, id }); a.hidden = true; this.work.delete(id)
+    const seen = !a.isYou && floorOf(a.x) === this.floor && Math.hypot(a.x - this.me.x, a.y - this.me.y) < SIGHT
+    if (seen) this.shake(6)
+    return seen
+  }
+  /** The guest within arm's reach, and whether anyone else could see the two of you. */
+  reach(): { id: number; seen: boolean } | null {
+    const me = this.me
+    const near = [...this.actors.values()].filter(a => !a.isYou && !a.hidden && floorOf(a.x) === floorOf(me.x) && Math.hypot(a.x - me.x, a.y - me.y) < T * 1.6)
+      .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0]
+    if (!near) return null
+    const seen = [...this.watchers(me.x, me.y, me.id), ...this.watchers(near.x, near.y, near.id)].some(id => id !== me.id && id !== near.id)
+    return { id: near.id, seen }
+  }
   onKey: (k: string) => void = () => {}
   onLift: (l: Link) => void = () => {}
   /** Someone climbed through a Hollow passage while others could see: who did it, who saw, and where. */
@@ -200,6 +223,8 @@ export class Scene {
   }
   /** Rooms with a Flood station still open, for the drawing and the map. */
   floodAreas: Area[] = []
+  /** The flood's rise (0 just opened, 1 the Hoard is lost), your work on a station (0..1), and whether G leads to the stations. */
+  floodFrac = 0; floodHold = 0; floodGuide = false
   /** Guests (you included) with a clear line to this spot, within sight. */
   private watchers(x: number, y: number, except: number) {
     return [...this.actors.values()].filter(a => a.id !== except && !a.hidden && !(a.isYou && this.ghost) && Math.hypot(a.x - x, a.y - y) < SIGHT && lineOfSight(a.x, a.y, x, y)).map(a => a.id)
@@ -226,9 +251,10 @@ export class Scene {
     for (const [id, w] of this.work) {
       w.t += dt
       if (w.t < w.dur) continue
-      this.work.delete(id)
+      this.work.delete(id); this.finished.set(id, 0)
       if (w.real) this.react(w.px, w.py, w.pw, '#f2c14e')
     }
+    for (const [id, t] of this.finished) { if (t + dt > 1.2) this.finished.delete(id); else this.finished.set(id, t + dt) }
   }
   /** One step along an actor's plan: pick the next room, path to it, walk, linger. */
   private walkActor(a: Actor, dt: number, speed: number, acc: Access) {
@@ -452,8 +478,9 @@ export class Scene {
   }
 
   /** Scatter today's coins (and maybe a diary page) on open floors, and light the ritual candles. */
-  scatter(coins: number, page: boolean, floors: number[], candles: Room[]) {
-    this.pickups = []
+  scatter(coins: number, page: boolean, floors: number[], candles: Room[], purses: Room[] = []) {
+    this.pickups = []; this.bodies = []
+    for (const room of purses) { const p = randomPointIn(room, this.rand); this.pickups.push({ kind: 'purse', ...p, value: 0, room }) }
     for (let i = 0; i < coins; i++) {
       const p = randomPointIn(null, this.rand, floors[i % floors.length])
       this.pickups.push({ kind: 'coin', x: p.x + (this.rand() - 0.5) * 20, y: p.y + (this.rand() - 0.5) * 20, value: 3 + Math.floor(this.rand() * 6) })
@@ -585,7 +612,7 @@ export class Scene {
 
   private frame = (now: number) => {
     requestAnimationFrame(this.frame)
-    const dt = Math.min(0.05, (now - this.last) / 1000)
+    const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000))
     this.last = now
     this.t += dt
     if (this.rideFx && (this.rideFx.t += dt) >= this.rideFx.dur) { const l = this.rideFx.to; this.rideFx = null; this.teleport(l); this.fade.t = 0.6 }
@@ -644,7 +671,9 @@ export class Scene {
       } else if (!l) this.lastLink = -1
       if (!this.ghost) for (let i = this.pickups.length - 1; i >= 0; i--) {
         const k = this.pickups[i]
-        if (Math.hypot(k.x - me.x, k.y - me.y) < 26) { this.pickups.splice(i, 1); this.onPickup(k) }
+        const on = Math.hypot(k.x - me.x, k.y - me.y) < 26
+        if (k.kind === 'purse') { k.pry = on && !me.moving ? (k.pry ?? 0) + dt : 0; if (k.pry < PRY) continue } // wedged tight: stand still to work it loose
+        if (on) { this.pickups.splice(i, 1); this.onPickup(k) }
       }
     }
     for (const a of this.actors.values()) {
@@ -1597,6 +1626,13 @@ export class Scene {
       const k = Math.min(1, wk.t / wk.dur), hy = y - 62
       c.strokeStyle = '#000000aa'; c.lineWidth = 5; c.beginPath(); c.arc(x, hy, 8, 0, 7); c.stroke()
       c.strokeStyle = '#f2c14e'; c.lineWidth = 3; c.beginPath(); c.arc(x, hy, 8, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); c.stroke()
+      const ph = Math.floor(wk.t * 8) % 4, hx = x + a.face * 12 // hands at work: little sparks where they touch the station
+      c.fillStyle = '#ffe9a8'; if (ph < 2) { c.fillRect(hx - 1 + ph * 2, y - 26 - ph * 3, 2, 2); c.fillRect(hx + 3 - ph, y - 22 - ph * 2, 2, 2) }
+    }
+    const fin = this.finished.get(a.id)
+    if (fin !== undefined && !this.night) { // done: a ✓ floats up and fades
+      c.globalAlpha = Math.max(0, 1 - fin / 1.2); c.fillStyle = '#7fd08a'; c.font = 'bold 14px monospace'; c.textAlign = 'center'
+      c.fillText('✓', x, y - 62 - fin * 18); c.globalAlpha = 1; c.textAlign = 'start'
     }
     if (a.isYou && !ghost) { // a torch in the front hand
       const tx = x + a.face * 10, ty = y - 14 + (frame === 3 || frame === 5 ? 2 : 0)
@@ -1658,6 +1694,13 @@ export class Scene {
     }
     const P = (id: Area) => ROOM[id].prop
     const O = '#09091a'
+    { // the Steward's counter in the Great Hall: a hanging sign, so the shop can be found
+      const hp = P('hall'), hx = (hp.x + hp.w / 2) * T, hy = hp.y * T - 30, sway = Math.sin(t * 1.2) * 1.5
+      c.fillStyle = '#3a2414'; c.fillRect(hx - 1, hy - 14, 2, 10)
+      c.font = '700 9px Silkscreen, monospace'; const hw = c.measureText('◉ STEWARD · SHOP').width / 2 + 8
+      c.fillStyle = '#09091a'; c.fillRect(hx - hw - 2 + sway, hy - 5, hw * 2 + 4, 20); c.fillStyle = '#5a3a1e'; c.fillRect(hx - hw + sway, hy - 3, hw * 2, 16)
+      c.textAlign = 'center'; c.fillStyle = '#f2c14e'; c.fillText('◉ STEWARD · SHOP', hx + sway, hy + 8); c.textAlign = 'start'
+    }
     // the great bell swings: outlined bronze with a lit flank and a dark mouth
     const b = P('belltower'), bx = (b.x + b.w / 2) * T, by = b.y * T + 6, sw = Math.sin(t * 1.6) * 0.18
     c.save(); c.translate(bx, by); c.rotate(sw)
@@ -1924,12 +1967,26 @@ export class Scene {
       c.fillRect(x - 2, y + 10, T + 4, 9); c.fillRect(x - 2, y + T - 19, T + 4, 9); c.fillStyle = '#b0aab4'; c.fillRect(x + 6, y + 13, 3, 3); c.fillRect(x + T - 9, y + T - 16, 3, 3)
       if (i === b.tiles[1]) { c.fillStyle = '#ff5d6c'; c.font = '10px monospace'; c.fillText(`${Math.ceil(b.until - this.t)}s`, x + T / 2 - 8, y - 4) }
     }
+    if (this.floodAreas.length) for (const r of ROOMS) if (r.floor === fl && !this.floodAreas.includes(r.id)) { // the whole floor takes water as the clock runs down
+      const lvl = 0.05 + this.floodFrac * 0.25, x0 = r.x * T, y0 = r.y * T, w0 = r.w * T, h0 = r.h * T
+      c.fillStyle = `rgba(40,96,170,${lvl})`; c.fillRect(x0, y0, w0, h0)
+      c.strokeStyle = `rgba(160,205,255,${0.15 + this.floodFrac * 0.35})`; c.lineWidth = 2; c.beginPath()
+      for (let yy = y0 + 18; yy < y0 + h0; yy += 36) for (let xx = x0 + ((yy / 36) % 2) * 24; xx < x0 + w0 - 24; xx += 48) { // ripples drifting across the floor
+        const dx = Math.sin(this.t * 1.6 + yy * 0.05 + xx * 0.02) * 8
+        c.moveTo(xx + dx, yy); c.quadraticCurveTo(xx + dx + 8, yy - 4, xx + dx + 16, yy)
+      }
+      c.stroke()
+    }
     for (const a of this.floodAreas) { // the Flood: water rising in a station's room until someone reaches it
       const r = ROOM[a]; if (r.floor !== fl) continue
       const k = (Math.sin(this.t * 3) + 1) / 2
       c.fillStyle = `rgba(58,123,213,${0.12 + k * 0.1})`; c.fillRect((r.x + 1) * T, (r.y + 1) * T, (r.w - 2) * T, (r.h - 2) * T)
       c.strokeStyle = `rgba(143,192,255,${0.5 + k * 0.5})`; c.lineWidth = 4; c.strokeRect((r.x + 1) * T, (r.y + 1) * T, (r.w - 2) * T, (r.h - 2) * T)
       c.fillStyle = '#8fc0ff'; c.font = '12px monospace'; c.fillText(a === 'cistern' ? 'TURN THE SLUICE WHEEL' : 'SPLICE THE BELL ROPE', (r.x + 1.5) * T, (r.y + 1) * T - 6)
+    }
+    if (this.floodHold > 0) { // you, working a station: a ring fills
+      c.strokeStyle = '#09091a'; c.lineWidth = 6; c.beginPath(); c.arc(this.me.x, this.me.y - 70, 11, 0, 7); c.stroke()
+      c.strokeStyle = '#8fc0ff'; c.lineWidth = 4; c.beginPath(); c.arc(this.me.x, this.me.y - 70, 11, -Math.PI / 2, -Math.PI / 2 + this.floodHold * Math.PI * 2); c.stroke()
     }
     for (const l of LINKS) if (l.floor === fl && l.group.startsWith('hole-')) { // a Hollow passage: a plain hatch; the Hollow see it glow
       const x = l.x * T + 6, y = l.y * T + 8
@@ -1949,6 +2006,32 @@ export class Scene {
       }
     }
 
+    // exits: every doorway near you glows, with an arrow naming what lies beyond (play-tests couldn't find the ways out)
+    if (!this.night || this.nightWalk) for (const w of doorways) {
+      const m = w[1], mx = (m.x + 0.5) * T, my = (m.y + 0.5) * T, d = Math.hypot(mx - this.me.x, my - this.me.y)
+      if (floorOf(mx) !== fl || d > T * 6 || this.bars.some(b => b.tiles.includes(idx(m.x, m.y)))) continue
+      const across = w[0].y === w[1].y // a run along x: you pass through north-south
+      const sides = across ? [{ x: m.x, y: m.y - 1 }, { x: m.x, y: m.y + 1 }] : [{ x: m.x - 1, y: m.y }, { x: m.x + 1, y: m.y }]
+      const far = sides.sort((p, q) => Math.hypot((q.x + 0.5) * T - this.me.x, (q.y + 0.5) * T - this.me.y) - Math.hypot((p.x + 0.5) * T - this.me.x, (p.y + 0.5) * T - this.me.y))[0]
+      const ar = areaGrid[idx(far.x, far.y)] as Area | null, name = ar ? ROOM[ar]?.label.replace(/^The /, '') ?? 'Corridor' : 'Corridor'
+      const k = Math.max(0, 1 - d / (T * 6)), x0 = Math.min(...w.map(t => t.x)) * T, y0 = Math.min(...w.map(t => t.y)) * T
+      c.globalAlpha = 0.15 + 0.7 * k
+      c.strokeStyle = '#f2c14e'; c.lineWidth = 2; c.strokeRect(x0 + 2, y0 + 2, (across ? 3 : 1) * T - 4, (across ? 1 : 3) * T - 4)
+      const dx = Math.sign((far.x - m.x)), dy = Math.sign((far.y - m.y)), bob = Math.sin(this.t * 4) * 3
+      c.fillStyle = '#f2c14e'; c.beginPath() // a chevron pointing through the door
+      c.moveTo(mx + dx * (10 + bob) , my + dy * (10 + bob)); c.lineTo(mx - dy * 7 + dx * bob, my - dx * 7 + dy * bob); c.lineTo(mx + dy * 7 + dx * bob, my + dx * 7 + dy * bob); c.fill()
+      if (this.access.secret && d < T * 1.9) { // the Hollow's own hint: this one can be barred (B)
+        c.font = '700 9px Silkscreen, monospace'; c.textAlign = 'center'; const bx = mx - dx * T * 1.2, by = my - dy * T * 1.2 + (across ? 0 : 18)
+        c.fillStyle = '#09091acc'; c.fillRect(bx - 30, by - 9, 60, 13); c.fillStyle = '#ff5d6c'; c.fillText('B · BAR IT', bx, by + 1); c.textAlign = 'start'
+      }
+      if (k > 0.35) {
+        c.font = '700 9px Silkscreen, monospace'; c.textAlign = 'center'
+        const lx = mx + dx * T * 1.3, ly = my + dy * T * 1.3 + (across ? 0 : -14), tw = c.measureText(name.toUpperCase()).width + 8
+        c.fillStyle = '#09091acc'; c.fillRect(lx - tw / 2, ly - 9, tw, 13); c.fillStyle = '#f2e8d0'; c.fillText(name.toUpperCase(), lx, ly + 1); c.textAlign = 'start'
+      }
+      c.globalAlpha = 1
+    }
+
     // pickups
     for (const k of this.pickups) {
       if (floorOf(k.x) !== fl) continue
@@ -1957,6 +2040,12 @@ export class Scene {
         c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 8, 7, 3, 0, 0, 7); c.fill()
         c.fillStyle = '#d6a83a'; c.beginPath(); c.ellipse(k.x, k.y - 2 + b, 7 * Math.abs(Math.cos(this.t * 3 + k.y)) + 1, 7, 0, 0, 7); c.fill()
         c.fillStyle = '#fff1a8'; c.fillRect(k.x - 1, k.y - 5 + b, 2, 2)
+      } else if (k.kind === 'purse') { // a leather purse wedged in a crack, a glint of gold; a ring fills while you pry it loose
+        c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 8, 9, 3, 0, 0, 7); c.fill()
+        c.fillStyle = '#6a4424'; c.fillRect(k.x - 7, k.y - 6, 14, 12); c.fillStyle = '#8a5a30'; c.fillRect(k.x - 5, k.y - 9, 10, 4)
+        c.fillStyle = '#3a2414'; c.fillRect(k.x - 6, k.y - 7, 12, 2)
+        if (Math.sin(this.t * 3 + k.x) > 0.6) { c.fillStyle = '#fff1a8'; c.fillRect(k.x + 3, k.y - 4, 2, 2) }
+        if (k.pry) { c.strokeStyle = '#f2c14e'; c.lineWidth = 3; c.beginPath(); c.arc(k.x, k.y - 24, 7, -Math.PI / 2, -Math.PI / 2 + Math.min(1, k.pry / PRY) * Math.PI * 2); c.stroke() }
       } else if (k.kind === 'candle') {
         c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 10, 8, 3, 0, 0, 7); c.fill()
         c.fillStyle = '#7a1e2e'; c.fillRect(k.x - 4, k.y - 8, 8, 18)
@@ -1972,6 +2061,12 @@ export class Scene {
         c.fillStyle = '#8a7a5a'; for (let i = 0; i < 4; i++) c.fillRect(k.x - 6, k.y - 8 + b + i * 5, 12, 1)
         c.fillStyle = `rgba(255,241,168,${0.5 + Math.sin(this.t * 6) * 0.5})`; c.fillRect(k.x + 8, k.y - 16 + b, 3, 3); c.fillRect(k.x - 12, k.y + 4 + b, 2, 2)
       }
+    }
+
+    for (const d of this.bodies) if (floorOf(d.x) === fl) { // where a guest fell by day: they stay until dusk
+      c.fillStyle = '#5a0a12aa'; c.beginPath(); c.ellipse(d.x + 4, d.y + 6, 16, 6, 0, 0, 7); c.fill()
+      c.fillStyle = d.color; c.fillRect(d.x - 12, d.y - 2, 22, 9); c.fillStyle = '#e8c8a0'; c.fillRect(d.x + 10, d.y - 1, 7, 7)
+      c.fillStyle = '#1a1210'; c.fillRect(d.x - 14, d.y + 1, 3, 5)
     }
 
     // guests on this floor, sorted by depth; only the ones in your light are drawn
@@ -2208,7 +2303,11 @@ export class Scene {
     if (this.guide && this.t - this.guide.at < 0.5) return this.guide.path.length || this.guide.what ? this.guide : null
     const me = this.me
     let best: { path: { x: number; y: number }[]; what: string } | null = null
-    if (this.carrying) { // a pocketed candle only counts once it burns on the altar, so that comes first
+    if (this.floodGuide) for (const a of this.floodAreas) { // a flood outranks every task: the nearest unworked station
+      const sp = this.taskSpot(a), here = areaAt(me.x, me.y) === a, path = here ? [] : findPath(me.x, me.y, sp.x, sp.y, this.access)
+      if ((here || path.length) && (!best || path.length < best.path.length)) best = { path, what: here ? 'Stand still: work the station' : `FLOOD · ${ROOM[a].label}` }
+    }
+    if (!best && this.carrying) { // a pocketed candle only counts once it burns on the altar, so that comes first
       const sp = this.taskSpot('turret'), here = areaAt(me.x, me.y) === 'turret'
       const path = here ? [] : findPath(me.x, me.y, sp.x, sp.y, this.access)
       if (here || path.length) best = { path, what: here ? 'Light them: E at the altar' : `Altar · ${this.carrying} candle${this.carrying > 1 ? 's' : ''}` }

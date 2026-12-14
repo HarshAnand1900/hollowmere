@@ -67,7 +67,7 @@ export function mount(first: HTMLCanvasElement, game: Game, done: (score: number
   const frame = (now: number) => {
     if (!alive) return
     if (!cv.isConnected) { const n = document.getElementById('gameCv') as HTMLCanvasElement | null; if (!n) return stop(); bind(n) }
-    const dt = Math.min(0.05, (now - last) / 1000); last = now
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now // a throttled tab can hand the first frame an earlier timestamp: negative time froze games and won the barometer
     const c = cv.getContext('2d')!
     c.imageSmoothingEnabled = false; c.textBaseline = 'alphabetic'
     R(c, 0, 0, GW, GH, '#120f0c')

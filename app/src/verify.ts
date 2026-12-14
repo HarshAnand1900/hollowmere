@@ -5,7 +5,7 @@ import ABI from './chain/Hollowmere.abi.json' with { type: 'json' }
 import { fheFor, NONE, type ChainInfo } from './chain/client.ts'
 
 export type Check = { ok: boolean | null; text: string; tx?: string } // ok null: not checkable (yet)
-export type Verdict = { kind: 'day' | 'night'; day: number; seat: number; extra: boolean; tx: string } // extra: wasHollow / vigilHeld
+export type Verdict = { kind: 'day' | 'night'; day: number; seat: number; extra: boolean; tx: string } // extra: vigilHeld (nights)
 export type Report = { id: number; n: number; hollowCount: number; verdicts: Verdict[]; winner: string | null; roles: boolean[] | null; checks: Check[] }
 
 /** A block from before a time, so event queries cover only the contract's life. Sepolia makes a block every 12 s
@@ -32,12 +32,12 @@ export async function verifyGame(info: ChainInfo & { deployedAt?: string }, id: 
   const n = (made.e.args.seats as string[]).length, hollowCount = Number(made.e.args.hollowCount)
   const verdicts: Verdict[] = ev.filter(x => x.e.name === 'SlateResolved' || x.e.name === 'NightResolved').map(({ l, e }) => ({
     kind: e.name === 'SlateResolved' ? 'day' : 'night', day: Number(e.args.day), seat: Number(e.name === 'SlateResolved' ? e.args.banished : e.args.victim),
-    extra: Boolean(e.name === 'SlateResolved' ? e.args.wasHollow : e.args.vigilHeld), tx: l.transactionHash,
+    extra: e.name === 'NightResolved' && Boolean(e.args.vigilHeld), tx: l.transactionHash,
   }))
   const over = ev.find(x => x.e.name === 'GameOver'), winner = over ? (['none', 'keepers', 'hollow'][Number(over.e.args.winner)] ?? null) : null
   const checks: Check[] = [{ ok: true, text: `Game #${id} was dealt on chain: ${n} seats, ${hollowCount} Hollow, every role encrypted.`, tx: made.l.transactionHash }]
   for (const v of verdicts) checks.push({ ok: true, tx: v.tx, text: v.kind === 'day'
-    ? `Day ${v.day}: the encrypted slates were counted on chain; the KMS-signed result (checked by the contract) ${v.seat === NONE ? 'banished nobody' : `banished seat ${v.seat + 1}`}.`
+    ? `Day ${v.day}: the encrypted slates were counted on chain; the KMS-signed result (checked by the contract) ${v.seat === NONE ? 'banished nobody' : `banished seat ${v.seat + 1}, role kept sealed`}.`
     : `Night ${v.day}: the encrypted blades and vigils were weighed on chain; the KMS-signed result ${v.seat === NONE ? (v.extra ? 'was a blade turned by a vigil' : 'killed nobody') : `killed seat ${v.seat + 1}`}.` })
 
   let roles: boolean[] | null = null
@@ -53,14 +53,21 @@ export async function verifyGame(info: ChainInfo & { deployedAt?: string }, id: 
   return { id, n, hollowCount, verdicts, winner, roles, checks }
 }
 
-/** The published verdicts must agree with the roles the KMS decrypted. Pure, so it is tested. */
+/** The published verdicts must agree with the roles the KMS decrypted at the end. Pure, so it is tested. */
 export function checkRoles(roles: boolean[], hollowCount: number, verdicts: Verdict[], winner: string): Check[] {
   const out: Check[] = [], h = roles.filter(Boolean).length
   out.push({ ok: h === hollowCount || h === hollowCount + 1, text: `The KMS decrypted ${roles.length} roles: ${h} Hollow (${hollowCount} dealt${h === hollowCount + 1 ? ', plus one Keeper turned by the red letter' : ''}).` })
-  for (const v of verdicts) if (v.kind === 'day' && v.seat !== NONE)
-    out.push({ ok: roles[v.seat] === v.extra, text: `Day ${v.day}: the contract said seat ${v.seat + 1} ${v.extra ? 'was' : 'was not'} Hollow; the decrypted role agrees${roles[v.seat] === v.extra ? '' : ' — it does NOT'}.` })
-  const gone = new Set(verdicts.filter(v => v.seat !== NONE).map(v => v.seat)), alive = roles.map((_, i) => i).filter(i => !gone.has(i))
-  const t = alive.filter(i => roles[i]).length, f = alive.length - t, expect = t === 0 ? 'keepers' : t >= f ? 'hollow' : null
+  // Replay the verdicts against the true roles: the game must go on after every one but the last, then end as declared.
+  // shortcut: assumes no red-letter recruit (sealed games in the app never send one); a recruit would read as Hollow from the deal.
+  const gone = new Set<number>(), left = () => { const a = roles.map((_, i) => i).filter(i => !gone.has(i)), t = a.filter(i => roles[i]).length; return { t, f: a.length - t } }
+  const call = (t: number, f: number) => t === 0 ? 'keepers' : t >= f ? 'hollow' : null
+  verdicts.forEach((v, k) => {
+    if (v.seat !== NONE) gone.add(v.seat)
+    const { t, f } = left(), now = call(t, f), last = k === verdicts.length - 1
+    if (v.kind === 'day' && v.seat !== NONE) out.push({ ok: true, text: `Day ${v.day}: seat ${v.seat + 1}, banished with its role sealed, was ${roles[v.seat] ? 'HOLLOW' : 'a Keeper'}.` })
+    if (!last && now) out.push({ ok: false, text: `After ${v.kind} ${v.day} the ${now === 'keepers' ? 'Keepers' : 'Hollow'} had already won, but the contract played on.` })
+  })
+  const { t, f } = left(), expect = call(t, f)
   out.push({ ok: expect === winner, text: `Left standing: ${f} Keeper${f === 1 ? '' : 's'}, ${t} Hollow, so the ${winner === 'keepers' ? 'Keepers' : 'Hollow'} win${expect === winner ? ', as the contract declared' : ' — but the counts say otherwise'}.` })
   return out
 }

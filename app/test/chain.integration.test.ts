@@ -38,9 +38,11 @@ test('chain: a full day and night from separate wallets, outcomes proven by the 
   const { seats, H, K } = await table()
   for (const [i, s] of seats.entries()) await s.sendDay({ slate: i === K[0] ? K[2] : K[0], candles: H.includes(i) ? 1 : 0, botch: true })
   const day = await seats[5].closeDay()
-  assert.deepEqual(day, { banished: K[0], wasHollow: false, botches: 2, over: 'none' })
+  const { tx: _tx, ...dayOut } = day
+  assert.deepEqual(dayOut, { banished: K[0], botches: 2, over: 'none' }) // the banished guest's role stays sealed until the Chronicle
   const st = await seats[0].state()
   for (const [i, s] of seats.entries()) if ((st.alive >> i) & 1) await s.sendNight(H.includes(i) ? { blade: K[1] } : { vigil: K[3] })
   const night = await seats[2].closeNight()
-  assert.deepEqual(night, { victim: K[1], held: false, over: 'none' })
+  const { tx: _ntx, ...nightOut } = night
+  assert.deepEqual(nightOut, { victim: K[1], held: false, over: 'none' })
 })

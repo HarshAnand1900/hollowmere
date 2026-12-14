@@ -112,6 +112,17 @@ export class Table {
   async relic(i: number) {
     return Number(await fhevm.userDecryptEuint(FhevmType.euint8, await this.c.relicHandle(this.id, i), this.addr, this.seats[i]));
   }
+  /** Seat i raises its Lantern at `target`. Returns what i reads: 0 no Lantern, 1 a Keeper, 2 Hollow. */
+  async lantern(i: number, target: number) {
+    this.track("raiseLantern", await (await this.c.connect(this.seats[i]).raiseLantern(this.id, target)).wait());
+    return Number(await fhevm.userDecryptEuint(FhevmType.euint8, await this.c.litHandle(this.id, i), this.addr, this.seats[i]));
+  }
+  /** Seat i holds its Séance over `guests`. Returns what i reads: 0 refused, 1 none Hollow, 2 at least one. */
+  async seance(i: number, guests: number[]) {
+    const e = await fhevm.createEncryptedInput(this.addr, this.seats[i].address).add16(guests.reduce((m, g) => m | (1 << g), 0)).encrypt();
+    this.track("seance", await (await this.c.connect(this.seats[i]).seance(this.id, e.handles[0], e.inputProof)).wait());
+    return Number(await fhevm.userDecryptEuint(FhevmType.euint8, await this.c.spiritHandle(this.id, i), this.addr, this.seats[i]));
+  }
   async sendNight(i: number, m: NightMove = {}) {
     const e = await fhevm
       .createEncryptedInput(this.addr, this.seats[i].address)
@@ -134,7 +145,7 @@ export class Table {
     const r = await this.decryptPending();
     const rc = await (await this.c.connect(this.outsider).resolveDay(this.id, r.abiEncodedClearValues, r.decryptionProof)).wait();
     const ev = this.event(rc, "SlateResolved");
-    return { banished: Number(ev.banished), wasHollow: ev.wasHollow as boolean, botches: Number(ev.botches) };
+    return { banished: Number(ev.banished), botches: Number(ev.botches) };
   }
   async night(moves: Record<number, NightMove> = {}) {
     const live = await this.living();

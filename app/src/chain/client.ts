@@ -10,8 +10,8 @@ export type ChainInfo = {
   fhevm: { gatewayChainId: number; ACLAddress: string; KMSVerifierAddress: string; InputVerifierAddress: string } | null
 }
 export type DayMove = { botch?: boolean; candles?: number; slate?: number | null; join?: boolean }
-export type NightMove = { blade?: number | null; vigil?: number | null; letter?: number | null }
-export type DayResult = { banished: number | null; wasHollow: boolean; botches: number; over: Winner; tx?: string } // tx: the proof's transaction
+export type NightMove = { blade?: number | null; vigil?: number | null; letter?: number | null; spare?: boolean } // spare: the blade is a kill without candles (sent as SPARE + seat)
+export type DayResult = { banished: number | null; botches: number; over: Winner; tx?: string } // tx: the proof's transaction
 export type NightResult = { victim: number | null; held: boolean; over: Winner; tx?: string }
 export type Winner = 'none' | 'keepers' | 'hollow'
 /** How far a sealed phase has got: the guests' moves on chain, the contract's encrypted count, the KMS's decryption. */
@@ -20,7 +20,7 @@ const WIN: Winner[] = ['none', 'keepers', 'hollow']
 
 /** The minimal FHE instance surface we use (Zama's relayer SDK and the mock share it). */
 type Fhe = {
-  createEncryptedInput(contract: string, user: string): { addBool(v: boolean): unknown; add8(v: number): unknown; encrypt(): Promise<{ handles: Uint8Array[]; inputProof: Uint8Array }> }
+  createEncryptedInput(contract: string, user: string): { addBool(v: boolean): unknown; add8(v: number): unknown; add16(v: number): unknown; encrypt(): Promise<{ handles: Uint8Array[]; inputProof: Uint8Array }> }
   generateKeypair(): { publicKey: string; privateKey: string }
   createEIP712(publicKey: string, contracts: string[], start: number, days: number): { domain: ethers.TypedDataDomain; types: Record<string, ethers.TypedDataField[]>; message: Record<string, unknown> }
   userDecrypt(h: { handle: string; contractAddress: string }[], priv: string, pub: string, sig: string, contracts: string[], user: string, start: number, days: number): Promise<Record<string, bigint | boolean | string>>
@@ -37,7 +37,7 @@ async function retry<T>(f: () => Promise<T>, tries = 5): Promise<T> {
 const inNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string'
 
 /** One plaintext to encrypt: 'b' a bool, '8' a uint8. */
-export type Op = ['b', boolean] | ['8', number]
+export type Op = ['b', boolean] | ['8', number] | ['16', number]
 export type Encrypted = { handles: Uint8Array[]; inputProof: Uint8Array }
 const dayOps = (m: DayMove): Op[] => [['b', !!m.botch], ['8', Math.max(0, Math.min(255, m.candles ?? 0))], ['8', m.slate ?? NONE], ['b', !!m.join]]
 const nightOps = (m: NightMove): Op[] => [['8', m.blade ?? NONE], ['8', m.vigil ?? NONE], ['8', m.letter ?? NONE]]
@@ -45,7 +45,7 @@ const nightOps = (m: NightMove): Op[] => [['8', m.blade ?? NONE], ['8', m.vigil 
 /** Build an input and its proof (the slow part: ~20 s of CPU on Sepolia, almost nothing on the local mock). */
 export function encryptWith(fhe: Fhe, contract: string, user: string, ops: Op[]): Promise<Encrypted> {
   const i = fhe.createEncryptedInput(contract, user)
-  for (const [t, v] of ops) { if (t === 'b') i.addBool(v); else i.add8(v) }
+  for (const [t, v] of ops) { if (t === 'b') i.addBool(v); else if (t === '16') i.add16(v); else i.add8(v) }
   return i.encrypt()
 }
 
@@ -141,6 +141,20 @@ export class Seat {
     const h = await this.c.foundHandle(this.id, await this.seatOf())
     return Number((await this.decrypt([h]))[h] ?? 0)
   }
+  /** Raise your Lantern relic at a seat: 0 no Lantern, 1 a Keeper, 2 Hollow, read with your key only. */
+  async lantern(target: number) {
+    await (await this.c.raiseLantern(this.id, target)).wait()
+    const h = await this.c.litHandle(this.id, await this.seatOf())
+    return Number((await this.decrypt([h]))[h] ?? 0)
+  }
+  /** Your Séance, once a game: does any of these 1-3 seats hold a Hollow? 0 refused, 1 no, 2 yes. The question
+   *  goes encrypted from this tab and the answer is decrypted with your key only. */
+  async seance(seats: number[]) {
+    const e = await this.encrypt([['16', seats.reduce((m, i) => m | (1 << i), 0)]])
+    await (await this.c.seance(this.id, e.handles[0], e.inputProof)).wait()
+    const h = await this.c.spiritHandle(this.id, await this.seatOf())
+    return Number((await this.decrypt([h]))[h] ?? 0)
+  }
   /** The relic in your pocket now (a Ward that turned a blade is gone). */
   async myRelic() { const h = await this.c.relicHandle(this.id, await this.seatOf()); return Number((await this.decrypt([h]))[h] ?? 0) }
 
@@ -192,7 +206,7 @@ export class Seat {
 
   async state() {
     const s = await this.c.state(this.id)
-    return { phase: Number(s.phase), day: Number(s.day), alive: Number(s.alive), sent: Number(s.sent), winner: WIN[Number(s.winner)], awaiting: s.awaiting as boolean, letterOpen: s.letterOpen as boolean, answerDue: s.answerDue as boolean }
+    return { phase: Number(s.phase), day: Number(s.day), alive: Number(s.alive), sent: Number(s.sent), winner: WIN[Number(s.winner)], awaiting: s.awaiting as boolean, seanced: Number(s.seanced) }
   }
 
   /** Close the phase, have the KMS publicly decrypt only its result, and hand the proof to the contract. Anyone may do this. */
@@ -201,7 +215,7 @@ export class Seat {
     await (await this.c.closeDay(this.id, nonce === undefined ? {} : { nonce, gasLimit: 14_000_000n })).wait(); note?.('count')
     const rc = await this.resolve('resolveDay', note), ev = this.parse(rc, 'SlateResolved')
     const b = Number(ev.banished)
-    return { banished: b === NONE ? null : b, wasHollow: ev.wasHollow, botches: Number(ev.botches), over: (await this.state()).winner, tx: rc.hash }
+    return { banished: b === NONE ? null : b, botches: Number(ev.botches), over: (await this.state()).winner, tx: rc.hash }
   }
   async closeNight(note?: (stage: Stage) => void, nonce?: number): Promise<NightResult> {
     await (await this.c.closeNight(this.id, nonce === undefined ? {} : { nonce, gasLimit: 12_000_000n })).wait(); note?.('count')

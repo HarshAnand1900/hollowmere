@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {FHE, ebool, euint8, euint16, externalEbool, externalEuint8} from "@fhevm/solidity/lib/FHE.sol";
+import {FHE, ebool, euint8, euint16, externalEbool, externalEuint8, externalEuint16} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
 /// @title Hollowmere: a social-deduction game whose secrets live encrypted on chain.
@@ -30,9 +30,12 @@ contract Hollowmere is ZamaEthereumConfig {
         uint32 phaseSecs;
         uint64 deadline; // after it, anyone may close the phase without the stragglers
         bool awaiting; // results marked for public decryption, waiting for resolve*
-        bool letterOpen; // a Hollow was banished: the red letter may go out tonight (once a game)
-        bool letterUsed;
-        bool answerDue; // the lettered Keeper answers during the next day
+        bool letterLive; // someone has been banished (public anyway): from now on the letter machinery runs every phase
+        ebool letterUsedE; // a letter has gone out (encrypted: who got it, and whether one did, stays sealed)
+        ebool letterOk; // a Hollow was banished and no letter has gone out yet. Encrypted: banished roles stay sealed
+        uint16 seanced; // who has held their Séance (once a game each; anyone may, so it says nothing about roles)
+        ebool spareCall; // tonight a Hollow called a kill without candles (the dagger or the poison struck by day)
+        euint8 spares; // kills without candles the Hollow have left this game (encrypted: whether they spent one stays sealed)
         address[MAX_SEATS] seat;
         ebool[MAX_SEATS] hollow; // the deal
         euint16[MAX_SEATS] mates; // a Hollow's partner bitmask; a Keeper's is 0 (so the handle itself says nothing)
@@ -46,12 +49,19 @@ contract Hollowmere is ZamaEthereumConfig {
         euint8 altar;
         euint8[MAX_SEATS] relic; // the relic each seat holds (0 none), readable by that seat only
         euint8[MAX_SEATS] found; // what your latest search turned up, so you decrypt just that draw
+        euint8[MAX_SEATS] lit; // your last Lantern reading: 0 no Lantern in your pocket, 1 a Keeper, 2 Hollow
+        euint8[MAX_SEATS] spirit; // your Séance answer: 0 refused (not 1-3 guests), 1 none of them Hollow, 2 at least one
         uint8[MAX_SEATS] searches; // searches today (public: everyone searches, Hollow too)
         bytes32[] pending; // handles awaiting public decryption, in order
     }
 
     uint8 public constant SEARCHES_PER_DAY = 3;
-    uint8 public constant WARD = 1; // relic kinds: 1 Ward (stops one blade, on chain), 2 Vote Seal, 3 Lantern, 4 Silver
+    uint8 public constant WARD = 1; // relic kinds: 1 Ward (stops one blade, on chain), 2 Vote Seal, 3 Lantern (on chain), 4 Silver
+    uint8 public constant LANTERN = 3;
+    /// @notice A Hollow's blade of SPARE + seat calls a kill without candles: the dagger or the poison already struck by day.
+    ///         At most SPARES a game; a vigil or a Ward can't stop it (the victim fell in daylight).
+    uint8 public constant SPARE = 32;
+    uint8 public constant SPARES = 2;
     /// @notice Public odds: a room task scored s (0 failed .. 3 perfect) finds a relic with chance RELIC_ODDS[s]/256.
     ///         Each kind is equally likely. Anyone can check these; only the finder learns the result.
     function relicOdds(uint8 score) public pure returns (uint8) { return [0, 32, 80, 128][score > 3 ? 3 : score]; }
@@ -66,9 +76,11 @@ contract Hollowmere is ZamaEthereumConfig {
     event PhaseOpened(uint256 indexed id, Phase phase, uint8 day, uint64 deadline);
     event Submitted(uint256 indexed id, uint8 seat, Phase phase);
     event AwaitingDecryption(uint256 indexed id, Phase phase, bytes32[] handles);
-    event SlateResolved(uint256 indexed id, uint8 day, uint8 banished, bool wasHollow, uint8 botches);
+    event SlateResolved(uint256 indexed id, uint8 day, uint8 banished, uint8 botches); // the banished seat's role stays sealed
     event NightResolved(uint256 indexed id, uint8 day, uint8 victim, bool vigilHeld);
     event RelicDrawn(uint256 indexed id, uint8 indexed seat, uint8 day, uint8 score);
+    event LanternRaised(uint256 indexed id, uint8 indexed seat, uint8 day);
+    event SeanceHeld(uint256 indexed id, uint8 indexed seat, uint8 day);
     event GameOver(uint256 indexed id, Winner winner);
     event OperatorSet(uint256 indexed id, uint8 seat, address operator);
 
@@ -80,6 +92,7 @@ contract Hollowmere is ZamaEthereumConfig {
     error NotReady();
     error NothingPending();
     error NoSearchesLeft();
+    error SeanceUsed();
 
     // ------------------------------------------------------------------ setup
 
@@ -105,6 +118,12 @@ contract Hollowmere is ZamaEthereumConfig {
             G.seat[i] = seats[i];
         }
         _deal(G, n, hollowCount);
+        G.letterOk = FHE.asEbool(false);
+        G.letterUsedE = FHE.asEbool(false);
+        G.spares = FHE.asEuint8(SPARES);
+        FHE.allowThis(G.letterOk);
+        FHE.allowThis(G.letterUsedE);
+        FHE.allowThis(G.spares);
         emit GameCreated(id, seats, hollowCount);
         _openDay(id, G);
     }
@@ -221,7 +240,7 @@ contract Hollowmere is ZamaEthereumConfig {
         G.blanks = FHE.add(G.blanks, FHE.xor(named, 1));
         FHE.allowThis(G.blanks);
 
-        if (G.answerDue) {
+        if (G.letterLive) {
             G.join[me] = FHE.and(FHE.fromExternal(joinHollow, proof), G.lettered[me]);
             FHE.allowThis(G.join[me]);
         }
@@ -254,20 +273,71 @@ contract Hollowmere is ZamaEthereumConfig {
         emit RelicDrawn(id, me, G.day, score);
     }
 
+    /// @notice Hold your Lantern up to one guest. If a Lantern is in your pocket, it burns out and the contract
+    ///         writes that guest's true role where only you can read it (litHandle: 1 Keeper, 2 Hollow). With no
+    ///         Lantern it writes 0 and nothing burns. Anyone may call it, so a call shows nobody that you held one.
+    function raiseLantern(uint256 id, uint8 target) external {
+        Game storage G = g[id];
+        if (G.phase != Phase.Day && G.phase != Phase.Night) revert WrongPhase();
+        uint8 s = seatPlus1[id][msg.sender];
+        if (s == 0) revert NotSeated();
+        uint8 me = s - 1;
+        if (G.alive & (uint16(1) << me) == 0) revert Dead();
+        if (target >= G.n || target == me || G.alive & (uint16(1) << target) == 0) revert BadSetup();
+        ebool has = FHE.eq(G.relic[me], LANTERN);
+        euint8 seen = FHE.select(has, FHE.select(G.hollow[target], FHE.asEuint8(2), FHE.asEuint8(1)), FHE.asEuint8(0));
+        G.lit[me] = seen;
+        G.relic[me] = FHE.select(has, FHE.asEuint8(0), G.relic[me]);
+        FHE.allowThis(G.lit[me]);
+        FHE.allow(G.lit[me], msg.sender);
+        FHE.allowThis(G.relic[me]);
+        FHE.allow(G.relic[me], msg.sender);
+        emit LanternRaised(id, me, G.day);
+    }
+
+    /// @notice The Séance, once a game: ask the spirits whether ANY of 1 to 3 guests, living or banished or dead,
+    ///         is Hollow. The question (an encrypted bitmask of seats) and the answer (spiritHandle, readable by you
+    ///         alone) never show: the chain sees only that you held a Séance, which any guest may.
+    function seance(uint256 id, externalEuint16 guests, bytes calldata proof) external {
+        Game storage G = g[id];
+        if (G.phase != Phase.Day && G.phase != Phase.Night) revert WrongPhase();
+        uint8 s = seatPlus1[id][msg.sender];
+        if (s == 0) revert NotSeated();
+        uint8 me = s - 1;
+        if (G.alive & (uint16(1) << me) == 0) revert Dead();
+        if (G.seanced & (uint16(1) << me) != 0) revert SeanceUsed();
+        G.seanced |= uint16(1) << me;
+        euint16 m = FHE.fromExternal(guests, proof);
+        euint8 count = FHE.asEuint8(0);
+        ebool any = FHE.asEbool(false);
+        for (uint8 i = 0; i < G.n; i++) {
+            ebool asked = FHE.ne(FHE.and(m, uint16(1) << i), 0);
+            count = FHE.add(count, FHE.asEuint8(asked));
+            any = FHE.or(any, FHE.and(asked, G.hollow[i]));
+        }
+        ebool fair = FHE.and(FHE.ge(count, 1), FHE.le(count, 3)); // asking about the whole table would be a free census
+        G.spirit[me] = FHE.select(fair, FHE.select(any, FHE.asEuint8(2), FHE.asEuint8(1)), FHE.asEuint8(0));
+        FHE.allowThis(G.spirit[me]);
+        FHE.allow(G.spirit[me], msg.sender);
+        emit SeanceHeld(id, me, G.day);
+    }
+
     /// @notice Close the slates. Anyone may call once every living seat has sent, or after the deadline.
-    ///         Computes, still encrypted: the banished seat (or none on a tie / blank majority), their role,
-    ///         the day's botch count and whether the game is over. Only those four are made publicly decryptable.
+    ///         Computes, still encrypted: the banished seat (or none on a tie / blank majority), the day's botch
+    ///         count and whether the game is over. Only those three are made publicly decryptable: the banished
+    ///         seat's role stays sealed (it only opens the red letter, under encryption) until the game ends.
     function closeDay(uint256 id) external {
         Game storage G = g[id];
         _canClose(G, Phase.Day);
-        if (G.answerDue) _recruit(G);
+        if (G.letterLive) _recruit(G);
 
         (euint8 top, euint8 best, ebool tie) = _argmax(G, G.tally);
         tie = FHE.or(tie, FHE.or(FHE.eq(best, 0), FHE.gt(G.blanks, best))); // more blanks than any name: nobody leaves
         euint8 out = FHE.select(tie, FHE.asEuint8(NONE), top);
-        ebool role = _roleAt(G, out);
+        G.letterOk = FHE.or(G.letterOk, FHE.and(_roleAt(G, out), FHE.not(G.letterUsedE)));
+        FHE.allowThis(G.letterOk);
         euint8 status = _status(G, out);
-        _publish(id, G, out, role, G.botches, status);
+        _publish(id, G, out, G.botches, status);
     }
 
     /// @notice Apply the decrypted slate result. Anyone may call with the KMS proof; it is checked on chain.
@@ -275,11 +345,13 @@ contract Hollowmere is ZamaEthereumConfig {
         Game storage G = g[id];
         if (!G.awaiting || G.phase != Phase.Day) revert NothingPending();
         FHE.checkSignatures(G.pending, cleartexts, proof);
-        (uint8 out, bool wasHollow, uint8 botches, uint8 status) = abi.decode(cleartexts, (uint8, bool, uint8, uint8));
+        (uint8 out, uint8 botches, uint8 status) = abi.decode(cleartexts, (uint8, uint8, uint8));
         G.awaiting = false;
-        if (out != NONE) G.alive &= ~(uint16(1) << out);
-        if (wasHollow && !G.letterUsed) G.letterOpen = true;
-        emit SlateResolved(id, G.day, out, wasHollow, botches);
+        if (out != NONE) {
+            G.alive &= ~(uint16(1) << out);
+            G.letterLive = true;
+        }
+        emit SlateResolved(id, G.day, out, botches);
         if (!_ended(id, G, status)) _openNight(id, G);
     }
 
@@ -288,12 +360,14 @@ contract Hollowmere is ZamaEthereumConfig {
     function _openNight(uint256 id, Game storage G) private {
         G.phase = Phase.Night;
         G.sent = 0;
+        G.spareCall = FHE.asEbool(false);
+        FHE.allowThis(G.spareCall);
         for (uint8 i = 0; i < G.n; i++) {
             G.chalk[i] = FHE.asEuint8(0);
             G.guarded[i] = FHE.asEbool(false);
             FHE.allowThis(G.chalk[i]);
             FHE.allowThis(G.guarded[i]);
-            if (G.letterOpen) {
+            if (G.letterLive) {
                 G.lettered[i] = FHE.asEbool(false);
                 FHE.allowThis(G.lettered[i]);
             }
@@ -305,7 +379,7 @@ contract Hollowmere is ZamaEthereumConfig {
     /// @notice Your whole night in one encrypted transaction. Every living seat sends all three.
     /// @param blade the seat you chalk on the altar (counts only if you are Hollow; a partner is refused)
     /// @param vigil the seat you sit up guarding (counts only if you are a Keeper)
-    /// @param letter whom you send the red letter (counts only if you are Hollow and the letter is open)
+    /// @param letter whom you send the red letter (counts only if you are Hollow and the letter is open, which is encrypted)
     function submitNight(uint256 id, externalEuint8 blade, externalEuint8 vigil, externalEuint8 letter, bytes calldata proof)
         external
     {
@@ -337,9 +411,10 @@ contract Hollowmere is ZamaEthereumConfig {
     ) private {
         ebool h = G.hollow[me];
         ebool keeper = FHE.not(h);
-        euint8 b = FHE.fromExternal(blade, proof);
+        euint8 b = _spare(G, h, FHE.fromExternal(blade, proof));
         euint8 v = FHE.fromExternal(vigil, proof);
         euint8 l = FHE.fromExternal(letter, proof);
+        ebool writer = G.letterLive ? FHE.and(h, G.letterOk) : h; // a Hollow, while the (encrypted) letter is open
         for (uint8 t = 0; t < G.n; t++) {
             if (G.alive & (uint16(1) << t) == 0) continue;
             ebool notMate = FHE.not(G.hollow[t]); // the ritual refuses its own
@@ -347,12 +422,20 @@ contract Hollowmere is ZamaEthereumConfig {
             FHE.allowThis(G.chalk[t]);
             G.guarded[t] = FHE.or(G.guarded[t], FHE.and(keeper, FHE.eq(v, t)));
             FHE.allowThis(G.guarded[t]);
-            if (G.letterOpen) {
-                G.lettered[t] = FHE.or(G.lettered[t], FHE.and(FHE.and(h, notMate), FHE.eq(l, t)));
+            if (G.letterLive) {
+                G.lettered[t] = FHE.or(G.lettered[t], FHE.and(FHE.and(writer, notMate), FHE.eq(l, t)));
                 FHE.allowThis(G.lettered[t]);
             }
         }
         _sent(id, G, me);
+    }
+
+    /// @dev A Hollow's blade of SPARE + seat calls a kill without candles; returns the seat it names.
+    function _spare(Game storage G, ebool h, euint8 b) private returns (euint8) {
+        ebool spare = FHE.and(FHE.ge(b, SPARE), FHE.lt(b, 2 * SPARE));
+        G.spareCall = FHE.or(G.spareCall, FHE.and(h, spare));
+        FHE.allowThis(G.spareCall);
+        return FHE.rem(b, SPARE);
     }
 
     /// @notice Close the night. The blade falls on the most-chalked seat only if the altar has enough candles
@@ -360,13 +443,18 @@ contract Hollowmere is ZamaEthereumConfig {
     function closeNight(uint256 id) external {
         Game storage G = g[id];
         _canClose(G, Phase.Night);
-        (euint8 top, euint8 best, ) = _argmax(G, G.chalk);
-        ebool ready = FHE.and(FHE.gt(best, 0), FHE.ge(G.altar, G.candleNeed));
+        (euint8 top, euint8 best, ebool tie) = _argmax(G, G.chalk);
+        // a split chalk spares everyone, as a split slate does: no seat dies for its number
+        ebool spare = FHE.and(G.spareCall, FHE.gt(G.spares, 0));
+        ebool ready = FHE.and(FHE.and(FHE.gt(best, 0), FHE.or(FHE.ge(G.altar, G.candleNeed), spare)), FHE.not(tie));
+        G.spares = FHE.select(FHE.and(ready, spare), FHE.sub(G.spares, 1), G.spares);
+        FHE.allowThis(G.spares);
+        ebool ritual = FHE.and(ready, FHE.not(spare)); // only the night's own blade can be turned
         ebool held = FHE.asEbool(false);
         for (uint8 i = 0; i < G.n; i++) {
             if (G.alive & (uint16(1) << i) == 0) continue;
-            ebool here = FHE.eq(top, i);
-            ebool ward = FHE.and(FHE.and(here, ready), FHE.eq(G.relic[i], WARD)); // a Ward in the victim's pocket
+            ebool here = FHE.and(FHE.eq(top, i), FHE.not(spare));
+            ebool ward = FHE.and(FHE.and(here, ritual), FHE.eq(G.relic[i], WARD)); // a Ward in the victim's pocket
             held = FHE.or(held, FHE.or(FHE.and(here, G.guarded[i]), ward));
             G.relic[i] = FHE.select(ward, FHE.asEuint8(0), G.relic[i]); // it shatters, used up (the holder sees it gone)
             FHE.allowThis(G.relic[i]);
@@ -376,23 +464,29 @@ contract Hollowmere is ZamaEthereumConfig {
         euint8 victim = FHE.select(falls, top, FHE.asEuint8(NONE));
         held = FHE.and(ready, held); // a vigil only "held" if a blade was coming
         euint8 status = _status(G, victim);
-        if (G.letterOpen) { // the letter reaches its reader; only they can open it
-            for (uint8 i = 0; i < G.n; i++) FHE.allow(G.lettered[i], G.seat[i]);
-            G.letterOpen = false;
-            G.letterUsed = true;
-            G.answerDue = true;
+        if (G.letterLive) { // a letter, if one went out, reaches its reader (only they can open it), and closes for good
+            ebool sent = FHE.asEbool(false);
+            for (uint8 i = 0; i < G.n; i++) {
+                if (G.alive & (uint16(1) << i) == 0) continue;
+                sent = FHE.or(sent, G.lettered[i]);
+                FHE.allow(G.lettered[i], G.seat[i]);
+            }
+            G.letterUsedE = FHE.or(G.letterUsedE, sent);
+            G.letterOk = FHE.and(G.letterOk, FHE.not(sent));
+            FHE.allowThis(G.letterUsedE);
+            FHE.allowThis(G.letterOk);
         }
-        _publish(id, G, victim, held, FHE.asEuint8(0), status);
+        _publish(id, G, victim, FHE.asEuint8(held), status);
     }
 
     function resolveNight(uint256 id, bytes calldata cleartexts, bytes calldata proof) external {
         Game storage G = g[id];
         if (!G.awaiting || G.phase != Phase.Night) revert NothingPending();
         FHE.checkSignatures(G.pending, cleartexts, proof);
-        (uint8 victim, bool held, , uint8 status) = abi.decode(cleartexts, (uint8, bool, uint8, uint8));
+        (uint8 victim, uint8 held, uint8 status) = abi.decode(cleartexts, (uint8, uint8, uint8));
         G.awaiting = false;
         if (victim != NONE) G.alive &= ~(uint16(1) << victim);
-        emit NightResolved(id, G.day, victim, held);
+        emit NightResolved(id, G.day, victim, held == 1);
         if (!_ended(id, G, status)) _openDay(id, G);
     }
 
@@ -402,7 +496,6 @@ contract Hollowmere is ZamaEthereumConfig {
     ///      Hollow learns their partners and the old ones learn the newcomer, and nobody else learns anything.
     function _recruit(Game storage G) private {
         for (uint8 i = 0; i < G.n; i++) if (G.alive & (uint16(1) << i) != 0) G.hollow[i] = FHE.or(G.hollow[i], G.join[i]);
-        G.answerDue = false;
         _grantRoles(G, G.n);
     }
 
@@ -445,16 +538,14 @@ contract Hollowmere is ZamaEthereumConfig {
         return FHE.select(FHE.eq(h, 0), FHE.asEuint8(1), FHE.select(FHE.ge(FHE.add(h, h), living), FHE.asEuint8(2), FHE.asEuint8(0)));
     }
 
-    function _publish(uint256 id, Game storage G, euint8 a, ebool b, euint8 c, euint8 d) private {
+    function _publish(uint256 id, Game storage G, euint8 a, euint8 b, euint8 c) private {
         FHE.makePubliclyDecryptable(a);
         FHE.makePubliclyDecryptable(b);
         FHE.makePubliclyDecryptable(c);
-        FHE.makePubliclyDecryptable(d);
         delete G.pending;
         G.pending.push(FHE.toBytes32(a));
         G.pending.push(FHE.toBytes32(b));
         G.pending.push(FHE.toBytes32(c));
-        G.pending.push(FHE.toBytes32(d));
         G.awaiting = true;
         emit AwaitingDecryption(id, G.phase, G.pending);
     }
@@ -509,10 +600,10 @@ contract Hollowmere is ZamaEthereumConfig {
     function state(uint256 id)
         external
         view
-        returns (Phase phase, uint8 day, uint16 alive, uint16 sent, Winner winner, bool awaiting, bool letterOpen, bool answerDue, uint64 deadline)
+        returns (Phase phase, uint8 day, uint16 alive, uint16 sent, Winner winner, bool awaiting, uint16 seanced, uint64 deadline)
     {
         Game storage G = g[id];
-        return (G.phase, G.day, G.alive, G.sent, G.winner, G.awaiting, G.letterOpen, G.answerDue, G.deadline);
+        return (G.phase, G.day, G.alive, G.sent, G.winner, G.awaiting, G.seanced, G.deadline);
     }
 
     function seatsOf(uint256 id) external view returns (address[] memory out) {
@@ -532,5 +623,7 @@ contract Hollowmere is ZamaEthereumConfig {
     function letterHandle(uint256 id, uint8 seat) external view returns (ebool) { return g[id].lettered[seat]; }
     function relicHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].relic[seat]; }
     function foundHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].found[seat]; }
+    function spiritHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].spirit[seat]; }
+    function litHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].lit[seat]; }
     function pendingHandles(uint256 id) external view returns (bytes32[] memory) { return g[id].pending; }
 }
