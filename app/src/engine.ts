@@ -994,9 +994,9 @@ export class Game {
   strikes: { day: number; bell: number; room: Room | null; victim: number; how: 'stabbed' | 'poisoned' | 'shielded' | 'saved' }[] = []
   private botsAct(b: number) {
     const bots = (room: Room) => this.at(room, b).filter(id => !this.isHuman(id))
-    for (const c of [...this.log.strays ?? []]) { const w = bots(c.room); if (w.length && this.rand() < 0.6) this.stray(c.id, this.pick(w)) } // the same loose coins you can find
-    for (const p of this.bots) if (p.alive && p.traitor && this.log.strays?.length && this.rand() < 0.5) this.stray(this.pick(this.log.strays).id, p.id) // the Hollow only fake their tasks: spare time to hunt coins
-    for (const room of [...this.log.purses ?? []]) { const w = bots(room); if (w.length && this.rand() < 0.45) this.purse(room, this.pick(w)) }
+    for (const c of [...this.log.strays ?? []]) { const w = bots(c.room); if (w.length && this.rand() < 0.3) this.stray(c.id, this.pick(w)) } // the same loose coins you can find
+    for (const p of this.bots) if (p.alive && p.traitor && this.log.strays?.length && this.rand() < 0.3) this.stray(this.pick(this.log.strays).id, p.id) // the Hollow only fake their tasks: spare time to hunt coins
+    for (const room of [...this.log.purses ?? []]) { const w = bots(room); if (w.length && this.rand() < 0.25) this.purse(room, this.pick(w)) }
     if (this.poisonedAt && b > this.poisonedBell) for (const k of bots(this.poisonedAt)) if (!this.players[k].traitor && this.rand() < 0.6) {
       if (this.drink(this.poisonedAt, k)) break
     }
@@ -1655,11 +1655,9 @@ export class Game {
   }
   private botVote(p: Player): number | null {
     const l = this.lean?.[p.id]
-    if (l !== undefined && (l === null || this.players[l].alive) && this.rand() < 0.85) return l // the AI mind's choice; still a little human noise
+    if (l !== undefined && (l === null || (this.players[l].alive && !(p.traitor && this.players[l].traitor))) && this.rand() < 0.85) return l // the AI mind's choice (never a Hollow's own partner); still a little human noise
     const others = this.alive.filter(o => o.id !== p.id)
     if (p.traitor) {
-      const partner = others.find(o => o.traitor)
-      if (partner && this.avgSus(partner.id) > 2.5 && this.rand() < 0.5) return partner.id // throw a doomed partner under the cart
       const f = others.filter(o => !o.traitor)
       // blend in: pile onto the Keeper the table already doubts most
       return f.reduce((m, o) => this.avgSus(o.id) > this.avgSus(m.id) ? o : m, f[0]).id

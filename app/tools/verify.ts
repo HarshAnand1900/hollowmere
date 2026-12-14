@@ -17,6 +17,6 @@ if (!id) {
   console.log(out.length ? `Games the contract ended recently: ${out.join(', ')}` : 'No ended games in the last ~40,000 blocks.')
 } else {
   const r = await verifyGame(info, Number(id), s => console.log(s))
-  for (const k of r.checks) console.log(`${k.ok === true ? '✓' : k.ok === false ? '✗' : '·'} ${k.text}${k.tx ? `  https://eth-sepolia.blockscout.com/tx/${k.tx}` : ''}`)
+  for (const k of r.checks) console.log(`${k.ok === true ? '✓' : k.ok === false ? '✗' : '·'} ${k.text}${k.tx ? `  https://sepolia.etherscan.io/tx/${k.tx}` : ''}`)
   process.exit(r.checks.some(k => k.ok === false) ? 1 : 0)
 }

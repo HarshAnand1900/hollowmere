@@ -536,11 +536,12 @@ export class Scene {
   floatText(x: number, y: number, text: string, col = MINT) {
     this.parts.push({ x, y, vx: 0, vy: -50, life: 0, max: 1.4, col, size: 16, text, g: 0 })
   }
-  shake(s = 8) { this.shakeT = s }
+  calm = false // player setting: no shakes or flashes
+  shake(s = 8) { if (!this.calm) this.shakeT = s }
   reacts: { x: number; y: number; w: number; t: number; col: string }[] = []
   /** The room answers a finished task: a shaft of light over the prop and a ring rolling out across the floor. */
   react(x: number, y: number, w: number, col: string) { this.reacts.push({ x, y, w, t: 0, col }) }
-  flash(col: string) { this.flashCol = col; this.flashT = 1 }
+  flash(col: string) { if (!this.calm) { this.flashCol = col; this.flashT = 1 } }
 
   // ---------------------------------------------------------------- input
 
@@ -1199,10 +1200,18 @@ export class Scene {
       case 'chair': shadow(); box('#5a3a20', x + 12, y + 6, 24, 8); box('#6e4828', x + 12, y + 14, 24, 16); box('#3a2414', x + 14, y + 30, 4, 10); box('#3a2414', x + 30, y + 30, 4, 10); break
       case 'cabinet': shadow(); box('#4a2e18', x + 6, y + 2, w - 12, h - 8); for (let i = 0; i < 3; i++) disc('#e8e0cc', cx, y + 10 + i * 11, 4); break
       case 'vase': shadow(); disc('#e8eef8', cx, cy + 4, 12); box('#e8eef8', cx - 5, cy - 14, 10, 10); box('#2a5a9a', cx - 10, cy + 2, 20, 3); box('#2e6a38', cx - 2, cy - 22, 4, 10); box('#ff5d6c', cx - 5, cy - 26, 10, 6); break
-      case 'bed':
-        shadow(); box('#3a2414', x + 2, y + 2, w - 4, h - 6); box('#5a3a20', x + 2, y + 2, w - 4, 12)
-        box('#e8e0cc', x + 8, y + 16, w - 16, 14); box(['#6a2a3a', '#2a3a6a', '#2e5a3a', '#5a4a2a'][(o.x + o.y) % 4], x + 6, y + 32, w - 12, h - 42)
-        box('#ffffff22', x + 6, y + 32, w - 12, 4); break
+      case 'bed': { // a four-poster seen from above: carved headboard, pillow, turned-down sheet, quilt, footboard
+        const q = ['#7a2a3a', '#2a3a7a', '#2e6a3a', '#6a5a2a'][(o.x + o.y) % 4]
+        shadow(); box('#2a1a0e', x + 3, y + 6, w - 6, h - 10) // frame
+        box('#d8ccb0', x + 6, y + 16, w - 12, h - 30) // mattress
+        box('#f4ecda', x + 9, y + 19, w - 18, 12); box('#d6caae', x + 9, y + 28, w - 18, 3); box('#ffffff', x + 11, y + 21, 6, 2) // pillow
+        box(q, x + 6, y + 34, w - 12, h - 50); box('#00000033', x + w - 10, y + 34, 4, h - 50) // quilt and its shaded edge
+        for (let i = 0; i < 3; i++) for (let k = 0; k < Math.floor((h - 58) / 12); k++) if ((i + k) % 2) box('#ffffff1f', x + 8 + i * 11, y + 42 + k * 12, 9, 9)
+        box('#efe6d2', x + 6, y + 34, w - 12, 6); box('#cfc4aa', x + 6, y + 39, w - 12, 1) // turned-down sheet
+        box('#6e4828', x + 2, y + 2, w - 4, 14); box('#8a5a30', x + 6, y + 5, w - 12, 3); box('#4a2e18', x + 2, y + 13, w - 4, 3) // headboard
+        box('#5a3a20', x + 2, y + h - 16, w - 4, 10); box('#7a4e2a', x + 4, y + h - 15, w - 8, 3) // footboard
+        for (const px of [x + 1, x + w - 7]) { box('#4a2e18', px, y, 6, 18); box('#4a2e18', px, y + h - 18, 6, 14) } // posts
+        disc('#c9a35a', x + 4, y + 1, 3); disc('#c9a35a', x + w - 4, y + 1, 3); break }
       case 'partition': box('#3a3038', x, y, w, h); box('#4a3e48', x, y, w, 8); box('#2a2228', x, y + h - 6, w, 6); for (let i = 1; i < o.h * 2; i++) box('#2e262c', x, y + i * 24, w, 2); break
       case 'wardrobe': shadow(); box('#4a2e18', x + 4, y + 2, w - 8, h - 6); box('#5a3a20', x + 6, y + 4, w / 2 - 7, h - 12); box('#5a3a20', cx + 1, y + 4, w / 2 - 7, h - 12); disc('#c9a35a', cx - 3, cy, 2); disc('#c9a35a', cx + 3, cy, 2); break
       case 'cdoor': box('#00000033', x, y, w, 6); box('#6e4828', x + 2, y, 4, h); box('#6e4828', x + w - 6, y, 4, h); box('#5a3a20', x, y, w, 4); break
@@ -1581,14 +1590,19 @@ export class Scene {
 
   /** A guest asleep: lying down, the blanket rising and falling, z's drifting up. */
   private lying(c: CanvasRenderingContext2D, a: Actor, x: number, y: number) {
-    const w = (SW + 2) * 2, h = (SH + 2) * 2, breath = Math.sin(this.t * 1.6 + a.id) * 1.5
-    c.fillStyle = '#00000070'; c.beginPath(); c.ellipse(x, y + 10, h / 2, 6, 0, 0, 7); c.fill()
-    c.save(); c.translate(x, y + 2); c.rotate(-Math.PI / 2); c.drawImage(sprite(a.name, a.color, 0, true, true), -w / 2, -h / 2, w, h); c.restore()
-    c.fillStyle = a.color; c.globalAlpha = 0.9; c.fillRect(x - h / 2 + 12, y - 8 - breath, h - 16, 16 + breath); c.globalAlpha = 1
-    c.fillStyle = '#e8dcc0'; c.fillRect(x - h / 2 + 12, y - 8 - breath, 5, 16 + breath) // the folded sheet
-    c.fillStyle = '#00000044'; c.fillRect(x - h / 2 + 12, y + 6, h - 16, 2)
+    const breath = Math.sin(this.t * 1.6 + a.id) * 1.5
+    // tucked into the bed beside the spot (head on the pillow, a breathing lump under the quilt), else where they stand
+    const bed = ROOM.wing?.decos.filter(d => d.kind === 'bed').map(d => [d, Math.hypot((d.x + 0.5) * T - x, (d.y + 1) * T - y)] as const).sort((a, b) => a[1] - b[1]).find(([, dist]) => dist < T * 3)?.[0]
+    if (bed) { x = (bed.x + 0.5) * T; y = bed.y * T }
+    else { y -= 30; c.fillStyle = '#00000055'; c.fillRect(x - 22, y + 10, 48, 72); c.fillStyle = '#7a6038'; c.fillRect(x - 21, y + 8, 42, 70); c.fillStyle = '#9a7c48'; for (let i = 0; i < 6; i++) c.fillRect(x - 19, y + 12 + i * 11, 38, 2) } // no bed here: a straw pallet
+    const src = sprite(a.name, a.color, 0, false, false)
+    c.drawImage(src, 0, 0, src.width, 14, x - src.width, y + 12, src.width * 2, 28) // the head on the pillow
+    c.fillStyle = a.color; c.fillRect(x - 17, y + 34 - breath, 34, 40 + breath) // the quilt in their colour, rising and falling
+    c.fillStyle = '#ffffff22'; c.fillRect(x - 17, y + 34 - breath, 34, 3)
+    c.fillStyle = '#00000040'; c.fillRect(x + 11, y + 34 - breath, 6, 40 + breath)
+    c.fillStyle = '#efe6d2'; c.fillRect(x - 17, y + 32 - breath, 34, 5) // the sheet turned over it
     c.font = '700 11px Silkscreen, monospace'; c.fillStyle = '#8fd0ff'
-    for (let k = 0; k < 3; k++) { const q = (this.t * 0.5 + k / 3 + a.id * 0.13) % 1; c.globalAlpha = Math.sin(q * Math.PI) * 0.9; c.fillText(k === 2 ? 'Z' : 'z', x + 10 + q * 10 + k * 3, y - 14 - q * 26) }
+    for (let k = 0; k < 3; k++) { const q = (this.t * 0.5 + k / 3 + a.id * 0.13) % 1; c.globalAlpha = Math.sin(q * Math.PI) * 0.9; c.fillText(k === 2 ? 'Z' : 'z', x + 14 + q * 10 + k * 3, y + 14 - q * 26) }
     c.globalAlpha = 1
   }
   private drawActor(c: CanvasRenderingContext2D, a: Actor) {
@@ -2070,10 +2084,14 @@ export class Scene {
     for (const k of this.pickups) {
       if (floorOf(k.x) !== fl) continue
       const b = Math.sin(this.t * 4 + k.x) * 3
+      if (k.kind === 'coin' || k.kind === 'purse') { // a pulsing glint so silver can be spotted across a room
+        const gl = c.createRadialGradient(k.x, k.y, 2, k.x, k.y, 26), a = 0.25 + 0.2 * Math.sin(this.t * 3 + k.x)
+        gl.addColorStop(0, `rgba(230,240,255,${a})`); gl.addColorStop(1, 'rgba(230,240,255,0)'); c.fillStyle = gl; c.fillRect(k.x - 26, k.y - 26, 52, 52)
+      }
       if (k.kind === 'coin') {
-        c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 8, 7, 3, 0, 0, 7); c.fill()
-        c.fillStyle = '#aab4c2'; c.beginPath(); c.ellipse(k.x, k.y - 2 + b, 7 * Math.abs(Math.cos(this.t * 3 + k.y)) + 1, 7, 0, 0, 7); c.fill()
-        c.fillStyle = '#ffffff'; c.fillRect(k.x - 1, k.y - 5 + b, 2, 2)
+        c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 11, 10, 4, 0, 0, 7); c.fill()
+        c.fillStyle = '#aab4c2'; c.beginPath(); c.ellipse(k.x, k.y - 2 + b, 10 * Math.abs(Math.cos(this.t * 3 + k.y)) + 1, 10, 0, 0, 7); c.fill()
+        c.fillStyle = '#ffffff'; c.fillRect(k.x - 2, k.y - 7 + b, 3, 3)
       } else if (k.kind === 'purse') { // a leather purse wedged in a crack, a glint of gold; a ring fills while you pry it loose
         c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 8, 9, 3, 0, 0, 7); c.fill()
         c.fillStyle = '#6a4424'; c.fillRect(k.x - 7, k.y - 6, 14, 12); c.fillStyle = '#8a5a30'; c.fillRect(k.x - 5, k.y - 9, 10, 4)
@@ -2216,7 +2234,7 @@ export class Scene {
 
     // storm lightning, effect flashes, floor fade
     if (this.night && this.moon === 5) { c.fillStyle = '#ff1a2a1c'; c.fillRect(0, 0, this.canvas.width, this.canvas.height) } // blood moon
-    if (this.storm && Math.sin(this.t * 0.9) > 0.995) { c.fillStyle = '#dfe8ff55'; c.fillRect(0, 0, this.canvas.width, this.canvas.height) }
+    if (this.storm && !this.calm && Math.sin(this.t * 0.9) > 0.995 && this.me && (floorOf(this.me.x) === 3 || ROOM[areaAt(this.me.x, this.me.y) ?? 'hall']?.outdoor)) { c.fillStyle = '#dfe8ff1c'; c.fillRect(0, 0, this.canvas.width, this.canvas.height) } // lightning: only where you see the sky, and soft
     if (this.flashT > 0) { c.globalAlpha = this.flashT * 0.5; c.fillStyle = this.flashCol; c.fillRect(0, 0, this.canvas.width, this.canvas.height); c.globalAlpha = 1 }
 
     // labels on top of the dark

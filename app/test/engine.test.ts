@@ -654,3 +654,16 @@ test('sealed shop: purses and bags ride in the day move, so the contract can alw
   g.phase = 'night'; g.beginDay()
   assert.equal(g.dayMoves({})[g.seat].earned, 30)
 })
+
+test('a Hollow bot never chalks its partner, even when the table piles onto them', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const g = new Game(seed, { seats: 9 })
+    g.start('hollow') // you are Hollow: your partner bot must not chalk you
+    g.beginDay()
+    while (g.phase !== 'explore') { if (g.phase === 'mission') g.mission(0, false); else g.autoStep() }
+    for (const p of g.alive) if (!p.traitor) g.sus[p.id][g.seat] = 9 // every Keeper is sure it's you
+    g.toTable()
+    const b = g.ballots(null)
+    for (const p of g.alive) if (p.traitor && p.id !== g.seat) assert.notEqual(b[p.id], g.seat, `seed ${seed}: partner ${p.name} chalked you`)
+  }
+})

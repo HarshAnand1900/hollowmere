@@ -182,7 +182,7 @@ const DRESS: Partial<Record<Area, D[]>> = {
   library: [s('bookcase', 0, 1, 1, 4), f('ladder2', 14, 1, 1, 2), f('booksstack', 4, 10), f('booksstack', 12, 10), f('scrolls', 1, 6), f('candlestub', 5, 2),
     f('map', 11, -1, 2, 1), f('inkspill', 9, 8)],
   stairhall: [f('banner', 1, -1), f('banner', 14, -1), f('portrait', 4, -1), f('portrait', 11, -1),
-    s('bench', 0, 8, 2, 1), s('bench', 14, 8, 2, 1), s('vase', 15, 4), s('vase', 0, 4), f('petals', 6, 10)],
+    s('vase', 15, 4), s('vase', 0, 4), f('petals', 6, 10)],
   kitchen: [f('pots', 13, -1, 2, 1), f('knives', 8, -1), s('oven', 13, 0, 2, 1), f('bread', 7, 1), f('onions', 3, 8), f('flourspill', 10, 6), f('bucket', 14, 7), f('logs', 12, 8)],
   dining: [f('portrait', 10, -1), f('plates', 12, -1, 2, 1), s('sideboard', 6, 9, 3, 1), f('winespill', 11, 7), f('candlestub', 2, 7), f('goblet', 13, 2)],
   entrance: [s('coatrack', 1, 0), s('umbrella', 14, 0), f('footprints', 3, 1, 2, 4), f('footprints', 11, 1, 2, 4), f('portrait', 2, -1), f('portrait', 13, -1), f('mud', 10, 5)],
@@ -378,8 +378,9 @@ export function hideNear(px: number, py: number) {
 export function slide(x: number, y: number, dx: number, dy: number, r: number, acc: Access) {
   const hits = (cx: number, cy: number) =>
     solidAt(cx - r, cy - r, acc) || solidAt(cx + r, cy - r, acc) || solidAt(cx - r, cy + r, acc) || solidAt(cx + r, cy + r, acc)
-  if (!hits(x + dx, y)) x += dx
-  if (!hits(x, y + dy)) y += dy
+  const stuck = hits(x, y) // already overlapping (a stair landing on furniture, a bar dropped on you): let any step to open floor through
+  if (!hits(x + dx, y) || (stuck && !solidAt(x + dx, y, acc))) x += dx
+  if (!hits(x, y + dy) || (stuck && !solidAt(x, y + dy, acc))) y += dy
   return { x, y }
 }
 

@@ -28,6 +28,10 @@ const TUNE_AT = new Map(TUNE.map(n => [n[0], n]))
 
 let ctx: AudioContext | null = null, bus: GainNode | null = null, lp: BiquadFilterNode | null = null, verb: ConvolverNode | null = null
 let src: AudioBufferSourceNode | null = null, loop: Promise<AudioBuffer | null> | null = null
+/** The player's volume, 0..1 (settings), scaling every mood's level. */
+let vol = (() => { try { return Number(localStorage.getItem(KEY + '.vol') ?? 1) } catch { return 1 } })()
+export const musicVolume = () => vol
+export function setMusicVolume(v: number) { vol = v; try { localStorage.setItem(KEY + '.vol', String(v)) } catch { /* private mode */ } if (bus && ctx) bus.gain.setTargetAtTime(0.22 * vol, ctx.currentTime, 0.1) }
 let muted = (() => { try { return localStorage.getItem(KEY) === 'off' } catch { return false } })()
 let started = false
 
@@ -117,7 +121,7 @@ export function startMusic() {
   try {
     ctx = new AudioContext()
     lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 18000
-    bus = ctx.createGain(); bus.gain.value = 0.22
+    bus = ctx.createGain(); bus.gain.value = 0.22 * vol
     lp.connect(bus).connect(ctx.destination)
     // a stone hall: 2.4 s of decaying stereo noise as the echo, mixed in under the dry sound
     const sr = ctx.sampleRate, ir = ctx.createBuffer(2, Math.round(sr * 2.4), sr)
@@ -142,8 +146,19 @@ export function musicMood(m: 'day' | 'table' | 'night') {
   if (!ctx || !bus || !lp) return
   const t = ctx.currentTime
   lp.frequency.setTargetAtTime(m === 'night' ? 700 : 18000, t, 0.6)
-  bus.gain.setTargetAtTime(m === 'night' ? 0.16 : m === 'table' ? 0.15 : 0.22, t, 0.6)
+  bus.gain.setTargetAtTime((m === 'night' ? 0.16 : m === 'table' ? 0.15 : 0.22) * vol, t, 0.6)
 }
 // render while the player reads the lobby (no gesture needed offline), so the first click plays at once
 if (typeof window !== 'undefined') setTimeout(() => { loop ??= render(44100) }, 1500)
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!ctx) return; document.hidden ? ctx.suspend() : ctx.resume() })
+
+/** A castle bell tolls (a few bell partials that ring out). Plays with the music muted too: it is game news, not music. */
+export function chime(times = 1) {
+  if (!ctx) return
+  const t0 = ctx.currentTime
+  for (let k = 0; k < times; k++) for (const [f, a] of [[220, 0.5], [440, 0.25], [528, 0.18], [660, 0.12], [880, 0.08]] as const) {
+    const o = ctx.createOscillator(), gn = ctx.createGain(), t = t0 + k * 0.9
+    o.frequency.value = f; gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(a * 0.35 * vol, t + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t + 2.6)
+    o.connect(gn).connect(ctx.destination); o.start(t); o.stop(t + 2.7)
+  }
+}

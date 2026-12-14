@@ -75,7 +75,7 @@ export function checkRoles(roles: boolean[], hollowCount: number, verdicts: Verd
 /** The page: a full-screen panel over the castle, filled in as the checks come back. */
 export async function showVerify(id: number) {
   const el = document.createElement('div'); el.className = 'verify'; document.body.appendChild(el)
-  const scan = 'https://eth-sepolia.blockscout.com', link = (tx?: string) => tx ? ` <a href="${scan}/tx/${tx}" target="_blank" rel="noopener">proof ↗</a>` : ''
+  const scan = 'https://sepolia.etherscan.io', link = (tx?: string) => tx ? ` <a href="${scan}/tx/${tx}" target="_blank" rel="noopener">proof ↗</a>` : ''
   const head = `<h1>VERIFY GAME #${id}</h1><p class="sub">Read straight from Sepolia: a public RPC for the contract’s events, Zama’s KMS for the roles. No wallet, no game server.</p>`
   el.innerHTML = `<div class="vbox">${head}<p class="vnote">Starting…</p></div>`
   try {
