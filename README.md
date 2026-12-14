@@ -18,7 +18,7 @@ Every guest gets a sealed letter: Keeper or Hollow. By day you walk the castle, 
 | Claim | Number | Check it |
 |---|---|---|
 | Every game on the contract matches its proofs | [all games, one page](https://hollowmere-fhe.duckdns.org/?proof): each verdict's KMS proof, each ended game replayed against its decrypted roles | `cd app && node --experimental-strip-types tools/verify.ts all` |
-| The deal is fair | Encrypted deals on the FHE mock: every one has exactly k Hollow, and each of 9 seats comes up Hollow about 2/9 of the time (a chi-square test over the seat counts; the suite runs 60 deals, the long run 5,000) | `cd chain && DEALS=5000 npx hardhat test test/FairDeal.ts` |
+| The deal is fair | 5,000 encrypted deals on the FHE mock: every one has exactly 2 Hollow, and each of 9 seats came up Hollow 1,058–1,145 times against 1,111 expected (chi-square 4.64 on 8 df; a fair deal fails only above 26.1) | `cd chain && DEALS=5000 npx hardhat test test/FairDeal.ts` |
 | Neither side is favoured | 10,008 simulated games, 7 to 15 guests: Keepers win 47.9%, the Hollow 52.1%; every table size between 42.7% and 52.4% | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
 | No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 30–40% vs 49.6%, Hollow 7–37% vs 51.0%) | same report |
 | Tests | 38 contract tests (mock FHEVM, HCU budgets, fair deal), 41 engine tests, 4 end to end | see Tests below |
