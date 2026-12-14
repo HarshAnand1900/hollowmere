@@ -208,7 +208,7 @@ function lobbyHTML() {
     <button class="tpick" data-act="partyHost"><b>${ico('key', 24)} HOST A TABLE</b><span>Get a four-letter code. Friends join with it; bots fill the empty chairs.</span></button>
     <div class="tpick tjoin"><b>${ico('door', 24)} JOIN A FRIEND</b><span>Type the code your host gave you.</span>
       <div class="tjrow"><input id="jcode" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" value="${esc(partyCode)}"><button class="btn small" data-act="partyJoin">JOIN ▸</button></div></div>
-    <div class="tlinks"><button data-act="tgo" data-id="0">HOW IT WORKS</button><button data-act="tgo" data-id="2">THE CHRONICLE</button><button data-act="signOut">SIGN OUT</button></div>
+    <div class="tlinks"><button data-act="tgo" data-id="0">HOW IT WORKS</button><button data-act="tgo" data-id="2">THE CHRONICLE</button><button data-act="lobbyOwn" title="Play from MetaMask, Rabby or OKX: the key that reads your role is yours alone">MY OWN WALLET</button><button data-act="signOut">SIGN OUT</button></div>
   </div>`
 }
 async function resumeGame() {
@@ -1609,11 +1609,13 @@ function act(a: string, id: number) {
       setTimeout(() => {
         if (sheet?.k !== 'title') return
         if (acct) sheet.panel = 'lobby'
-        else { party = 'solo'; playMode = 'quick'; sheet.panel = myPick ? 'setup' : 'guest'; if (myPick && !mp) preseal() } // a guest: straight to the table
+        else { party = 'solo'; playMode = 'quick'; viaMode = false; sheet.panel = myPick ? 'setup' : 'guest'; if (myPick && !mp) preseal() } // a guest: straight to the table
         $('sheetIn').scrollTo(0, 0); render()
       }, 520); return
     }
-    case 'quick': playMode = 'quick'; if (sheet?.k === 'title') sheet.panel = 'guest'; break
+    case 'quick': playMode = 'quick'; viaMode = true; if (sheet?.k === 'title') sheet.panel = 'guest'; break
+    case 'guestBack': if (sheet?.k === 'title') sheet.panel = acct ? 'lobby' : viaMode ? 'mode' : null; break // back where you came from
+    case 'lobbyOwn': party = 'solo'; viaMode = false; void connectWallet(); return
     case 'pick': myPick = CAST[id][0]; localStorage.setItem('hm.pick', myPick); applyPick(); g = new Game(Date.now() >>> 0, { chapter, seats }); scene.actors.clear(); startLobby(); return
     case 'guestok':
       if (sheet?.k !== 'title') break
@@ -2051,6 +2053,7 @@ function setupHTML() {
   </div>`
 }
 /** After the seal cracks: play from a wallet made here (we pay the gas) or from your own. */
+let viaMode = false // the guest list was reached through the wallet choice (so its back button returns there)
 let playMode: 'quick' | 'own' | null = null, ownSigner: ethers.Signer | null = null, ownAddr = ''
 function modeHTML() {
   const has = !!(window as unknown as { ethereum?: unknown }).ethereum
@@ -2109,7 +2112,7 @@ function guestHTML() {
       return `<button class="${c[0] === myPick ? 'on' : ''}" style="--c:${c[1]}" data-act="pick" data-id="${CAST.indexOf(c)}"><img src="${u}" alt=""><b>${c[0].toUpperCase()}</b></button>`
     }).join('')}</div>
     <button class="twaxbtn wide" data-act="guestok" ${pick ? '' : 'disabled'}><span class="wseal">${ico('key', 24)}</span>${pick ? `ARRIVE AS ${esc(pick[0].toUpperCase())}` : 'CHOOSE A GUEST'}</button>
-    <button class="tmback" data-act="mode">◂ back</button>
+    <button class="tmback" data-act="guestBack">◂ back</button>
   </div>`
 }
 document.addEventListener('input', e => { const t = e.target as HTMLInputElement; if (t.id === 'tname') { myName = t.value.trim().slice(0, 12); localStorage.setItem('hm-name', myName) } })
