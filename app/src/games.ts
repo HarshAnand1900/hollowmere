@@ -50,6 +50,7 @@ interface Spark { x: number; y: number; vx: number; vy: number; life: number; co
 /** Runs a game on a canvas until it scores, then plays a short finish and calls done. Returns a stop function. */
 export function mount(first: HTMLCanvasElement, game: Game, done: (score: number) => void) {
   let cv = first, held = false, end = 0, alive = true, last = performance.now()
+  if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game // the clip recorder plays tasks through this
   const sparks: Spark[] = []
   const pos = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * GW, (e.clientY - r.top) / r.height * GH] as const }
   const bind = (el: HTMLCanvasElement) => {
@@ -384,6 +385,7 @@ function organ(): Game {
     down(x) { lane(Math.floor((x - 45) / 50)) },
     key(k, d) { if (d && '123'.includes(k)) lane(+k - 1) },
   }
+  if (import.meta.env.DEV) Object.assign(g, { _notes: notes, _t: () => t })
   function lane(l: number) {
     if (l < 0 || l > 2) return
     flash[l] = 1

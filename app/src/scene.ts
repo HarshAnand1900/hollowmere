@@ -155,13 +155,13 @@ export class Scene {
     return seen
   }
   /** The guest within arm's reach, and whether anyone else could see the two of you. */
-  reach(): { id: number; seen: boolean } | null {
+  reach(): { id: number; seen: boolean; ws: number[] } | null {
     const me = this.me
     const near = [...this.actors.values()].filter(a => !a.isYou && !a.hidden && floorOf(a.x) === floorOf(me.x) && Math.hypot(a.x - me.x, a.y - me.y) < T * 1.6)
       .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0]
     if (!near) return null
-    const seen = [...this.watchers(me.x, me.y, me.id), ...this.watchers(near.x, near.y, near.id)].some(id => id !== me.id && id !== near.id)
-    return { id: near.id, seen }
+    const ws = [...new Set([...this.watchers(me.x, me.y, me.id), ...this.watchers(near.x, near.y, near.id)])].filter(id => id !== me.id && id !== near.id)
+    return { id: near.id, seen: ws.length > 0, ws }
   }
   onKey: (k: string) => void = () => {}
   onLift: (l: Link) => void = () => {}
@@ -226,7 +226,7 @@ export class Scene {
   /** The flood's rise (0 just opened, 1 the Hoard is lost), your work on a station (0..1), and whether G leads to the stations. */
   floodFrac = 0; floodHold = 0; floodGuide = false
   /** Guests (you included) with a clear line to this spot, within sight. */
-  private watchers(x: number, y: number, except: number) {
+  watchers(x: number, y: number, except: number) {
     return [...this.actors.values()].filter(a => a.id !== except && !a.hidden && !(a.isYou && this.ghost) && Math.hypot(a.x - x, a.y - y) < SIGHT && lineOfSight(a.x, a.y, x, y)).map(a => a.id)
   }
   private hatchUsed(user: number, from: { x: number; y: number }, to: { x: number; y: number }) {
@@ -1028,6 +1028,8 @@ export class Scene {
     c.fillStyle = MINT; c.fillRect(px + 22, py + 22, 4, 10); c.fillRect(px + 19, py + 25, 10, 3)
   }
 
+  /** A bed whose wall is below it (chambers that open to the north) lies head-down: its headboard and pillow go at the bottom. */
+  private headDown(o: { x: number; y: number; h: number }) { return grid[idx(o.x, o.y + o.h)] !== FLOOR && grid[idx(o.x, o.y - 1)] === FLOOR }
   private deco(c: CanvasRenderingContext2D, o: Deco, r: RoomDef) {
     const x = o.x * T, y = o.y * T, w = o.w * T, h = o.h * T, cx = x + w / 2, cy = y + h / 2
     const box = (col: string, a: number, b: number, ww: number, hh: number) => shadeBox(c, col, a, b, ww, hh)
@@ -1201,7 +1203,8 @@ export class Scene {
       case 'cabinet': shadow(); box('#4a2e18', x + 6, y + 2, w - 12, h - 8); for (let i = 0; i < 3; i++) disc('#e8e0cc', cx, y + 10 + i * 11, 4); break
       case 'vase': shadow(); disc('#e8eef8', cx, cy + 4, 12); box('#e8eef8', cx - 5, cy - 14, 10, 10); box('#2a5a9a', cx - 10, cy + 2, 20, 3); box('#2e6a38', cx - 2, cy - 22, 4, 10); box('#ff5d6c', cx - 5, cy - 26, 10, 6); break
       case 'bed': { // a four-poster seen from above: carved headboard, pillow, turned-down sheet, quilt, footboard
-        const q = ['#7a2a3a', '#2a3a7a', '#2e6a3a', '#6a5a2a'][(o.x + o.y) % 4]
+        const q = ['#7a2a3a', '#2a3a7a', '#2e6a3a', '#6a5a2a'][(o.x + o.y) % 4], flip = this.headDown(o)
+        if (flip) { c.save(); c.translate(0, 2 * y + h); c.scale(1, -1) } // mirror it so the headboard meets the wall
         shadow(); box('#2a1a0e', x + 3, y + 6, w - 6, h - 10) // frame
         box('#d8ccb0', x + 6, y + 16, w - 12, h - 30) // mattress
         box('#f4ecda', x + 9, y + 19, w - 18, 12); box('#d6caae', x + 9, y + 28, w - 18, 3); box('#ffffff', x + 11, y + 21, 6, 2) // pillow
@@ -1211,7 +1214,7 @@ export class Scene {
         box('#6e4828', x + 2, y + 2, w - 4, 14); box('#8a5a30', x + 6, y + 5, w - 12, 3); box('#4a2e18', x + 2, y + 13, w - 4, 3) // headboard
         box('#5a3a20', x + 2, y + h - 16, w - 4, 10); box('#7a4e2a', x + 4, y + h - 15, w - 8, 3) // footboard
         for (const px of [x + 1, x + w - 7]) { box('#4a2e18', px, y, 6, 18); box('#4a2e18', px, y + h - 18, 6, 14) } // posts
-        disc('#c9a35a', x + 4, y + 1, 3); disc('#c9a35a', x + w - 4, y + 1, 3); break }
+        disc('#c9a35a', x + 4, y + 1, 3); disc('#c9a35a', x + w - 4, y + 1, 3); if (flip) c.restore(); break }
       case 'partition': box('#3a3038', x, y, w, h); box('#4a3e48', x, y, w, 8); box('#2a2228', x, y + h - 6, w, 6); for (let i = 1; i < o.h * 2; i++) box('#2e262c', x, y + i * 24, w, 2); break
       case 'wardrobe': shadow(); box('#4a2e18', x + 4, y + 2, w - 8, h - 6); box('#5a3a20', x + 6, y + 4, w / 2 - 7, h - 12); box('#5a3a20', cx + 1, y + 4, w / 2 - 7, h - 12); disc('#c9a35a', cx - 3, cy, 2); disc('#c9a35a', cx + 3, cy, 2); break
       case 'cdoor': box('#00000033', x, y, w, 6); box('#6e4828', x + 2, y, 4, h); box('#6e4828', x + w - 6, y, 4, h); box('#5a3a20', x, y, w, 4); break
@@ -1593,7 +1596,8 @@ export class Scene {
     const breath = Math.sin(this.t * 1.6 + a.id) * 1.5
     // tucked into the bed beside the spot (head on the pillow, a breathing lump under the quilt), else where they stand
     const bed = ROOM.wing?.decos.filter(d => d.kind === 'bed').map(d => [d, Math.hypot((d.x + 0.5) * T - x, (d.y + 1) * T - y)] as const).sort((a, b) => a[1] - b[1]).find(([, dist]) => dist < T * 3)?.[0]
-    if (bed) { x = (bed.x + 0.5) * T; y = bed.y * T }
+    const flip = !!bed && this.headDown(bed)
+    if (bed) { x = (bed.x + 0.5) * T; y = bed.y * T; if (flip) { c.save(); c.translate(0, 2 * y + bed.h * T); c.scale(1, -1) } }
     else { y -= 30; c.fillStyle = '#00000055'; c.fillRect(x - 22, y + 10, 48, 72); c.fillStyle = '#7a6038'; c.fillRect(x - 21, y + 8, 42, 70); c.fillStyle = '#9a7c48'; for (let i = 0; i < 6; i++) c.fillRect(x - 19, y + 12 + i * 11, 38, 2) } // no bed here: a straw pallet
     const src = sprite(a.name, a.color, 0, false, false)
     c.drawImage(src, 0, 0, src.width, 14, x - src.width, y + 12, src.width * 2, 28) // the head on the pillow
@@ -1601,6 +1605,7 @@ export class Scene {
     c.fillStyle = '#ffffff22'; c.fillRect(x - 17, y + 34 - breath, 34, 3)
     c.fillStyle = '#00000040'; c.fillRect(x + 11, y + 34 - breath, 6, 40 + breath)
     c.fillStyle = '#efe6d2'; c.fillRect(x - 17, y + 32 - breath, 34, 5) // the sheet turned over it
+    if (flip) { c.restore(); y += bed!.h * T - 50 } // the z's float up from where the head lies
     c.font = '700 11px Silkscreen, monospace'; c.fillStyle = '#8fd0ff'
     for (let k = 0; k < 3; k++) { const q = (this.t * 0.5 + k / 3 + a.id * 0.13) % 1; c.globalAlpha = Math.sin(q * Math.PI) * 0.9; c.fillText(k === 2 ? 'Z' : 'z', x + 14 + q * 10 + k * 3, y + 14 - q * 26) }
     c.globalAlpha = 1

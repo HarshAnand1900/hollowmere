@@ -320,6 +320,7 @@ function load(s: string, clock: unknown) {
   if (old.day === n.day && n.phase === 'explore') { // what the bells did since our last copy
     for (const c of n.log.candles) if (c.state !== 'lit' && old.log?.candles.find(k => k.room === c.room)?.state === 'lit') scene.dropCandle(c.room)
     if (n.bell > old.bell) bellToast(n.log.candles.filter(c => c.state !== 'lit' && c.bell !== undefined && c.bell >= old.bell).length)
+    strikesTick() // a friend's or a bot's strike: the body and the scream reach this screen too
   }
   remotes(); sync(); watch()
 }
@@ -735,6 +736,15 @@ function flood(by = g.seat) {
   run('startFlood', by, dayNow()) // a guest's start reaches the host; the state comes back and floodTick announces it
 }
 let floodSeen = -1, floodMine = false
+/** The sluice chain is pulled in plain sight: your own eyes report you, the host reports the bots who saw. */
+function floodWitness(by?: number) {
+  const a = by === undefined ? null : scene.actors.get(by), room = a && areaAt(a.x, a.y)
+  if (by === undefined || !a || !room || !isRoom(room)) return
+  if (sawDoer(by) && run('sawHatch', g.seat, by, room, 'flood') !== false) { scene.flash('#ffd27a'); toast(`You saw ${g.players[by].name} pull a hidden chain just as the water came. Written in your notebook.`) }
+  if (guest()) return
+  const told = scene.watchers(a.x, a.y, by).filter(w => !g.isHuman(w) && run('sawHatch', w, by, room, 'flood') !== false)
+  if (by === g.seat && told.length) toast(`${told.map(w => g.players[w].name).join(' and ')} saw you pull the chain. Expect to hear about it at the table.`)
+}
 /** What you can do right here, with its key: shown above the USE button whenever something special is in reach. */
 function prompts(): [string, string, string?][] {
   const y = g.you, out: [string, string, string?][] = []
@@ -747,9 +757,9 @@ function prompts(): [string, string, string?][] {
   }
   if (g.phase === 'explore' && y.traitor) {
     const r = g.items.dagger && g.canStrike ? scene.reach() : null
-    if (r) out.push(r.seen ? ['K', `Someone could see you stab ${g.players[r.id].name}`, 'off'] : ['K', `Stab ${g.players[r.id].name}`, 'red'])
+    if (r) out.push(r.seen ? ['K', `Stab ${g.players[r.id].name}: you’d be SEEN`, 'off'] : ['K', `Stab ${g.players[r.id].name}`, 'red'])
     if (g.items.vial && here && isRoom(here) && ROOM_GAMES[here]) out.push(scene.reach() ? ['P', 'Not with someone beside you', 'off'] : ['P', 'Poison this room’s station', 'red'])
-    if (!g.flood && g.floodDay !== g.day && g.day >= 2) out.push(['F', 'Start the flood (once a day)', 'red'])
+    if (!g.flood && g.floodDay !== g.day && g.day >= 2) out.push(scene.watchers(scene.me.x, scene.me.y, g.seat).length ? ['F', 'Flood: someone would see you', 'off'] : ['F', 'Start the flood (once a day)', 'red'])
   }
   if (g.phase === 'explore' && scene.pickups.some(k => k.kind === 'purse' && Math.hypot(k.x - scene.me.x, k.y - scene.me.y) < T * 0.8)) out.push(['HOLD STILL', 'Prying the purse loose…'])
   if (scene.nightWalk && y.traitor && here === 'library') out.push(['→', 'Walk into the red bookcase: the stair to the Turret altar', 'red'])
@@ -784,6 +794,7 @@ function floodTick() {
     toast(floodMine ? 'You open the sluice and slip the bell rope. Guests run for the stations: stay out of sight.'
       : `THE FLOOD! Water pours from the Cistern and the bell rope is slipping. Work ${FLOOD_AT.sluice.label} AND ${FLOOD_AT.rope.label} (stand still there ${FIX_SECS}s) within ${FLOOD_SECS} seconds, or the castle’s bar loses ${FLOOD_COST}. Press G to run there.`)
     floodMine = false
+    floodWitness(g.flood.by)
     render() // the FLOOD chip joins the top bar
   }
   if (!g.flood) {
@@ -1285,12 +1296,17 @@ function stabKey() {
   if (!g.canStrike) return toast(g.strike ? 'Blood has already been spilled today. Wait for tomorrow.' : 'The blade has done all the contract allows.')
   const r = scene.reach()
   if (!r) return toast('Nobody within reach.')
-  if (r.seen) return toast('Someone could see you. Not here, not now.')
-  const v = g.players[r.id], res = run('stab', r.id, g.seat, areaAt(scene.me.x, scene.me.y) as Room)
+  if (r.seen && Date.now() - stabArmed > 3000) { stabArmed = Date.now(); return toast(`${r.ws.map(w => g.players[w].name).join(' and ')} could see you. Press K again to strike anyway, and be named for it.`) }
+  stabArmed = 0
+  const room = areaAt(scene.me.x, scene.me.y) as Room, v = g.players[r.id], res = run('stab', r.id, g.seat, room)
   if (res === null) return toast(g.known.has(r.id) ? `The blade refuses ${v.name}: one of your own.` : 'The blade won’t go.')
   if (res === 'shielded') { scene.shake(4); scene.burst(scene.me.x, scene.me.y - 20, 'frost', 22); scene.floatText(scene.me.x, scene.me.y - 40, 'BLOCKED!', '#8fd0ff'); toast(`${v.name}’s shield turns your blade. They saw your face.`); return render() }
-  strikesTick(); render()
+  const told = room && isRoom(room) ? r.ws.filter(w => !g.isHuman(w) && run('sawHatch', w, g.seat, room, 'stab') !== false) : [] // people watching report from their own screens
+  strikesTick()
+  if (told.length) { scene.flash('#ff5d6c'); toast(`${told.map(w => g.players[w].name).join(' and ')} saw the blade. Expect your name at the table.`) }
+  render()
 }
+let stabArmed = 0, paperK = ''
 /** The poison (P): pour it on the station in the room you stand in. */
 function poisonKey() {
   if (g.phase !== 'explore' || !g.you.alive || !g.you.traitor || scene.paused) return
@@ -1351,6 +1367,11 @@ function hollowTable(who: (id: number) => string) {
   return `<aside class="chat htable"><div class="chathead">${ico('dagger', 16)} THE HOLLOW’S TABLE<span>only you and your partners hear this</span></div><div class="feed" id="feed">${feed}</div>
     <div class="say"><div class="sayrow"><input id="say" maxlength="140" autocomplete="off" placeholder="${n > 0 ? 'Name a Keeper, argue the kill…' : 'Enough talk. Chalk a name.'}" ${n > 0 ? '' : 'disabled'}><button class="btn small" data-act="say" ${n > 0 ? '' : 'disabled'}>SAY</button></div></div></aside>`
 }
+/** Could your own eyes see this guest right now (for a deed done in front of you)? */
+function sawDoer(id: number) {
+  const a = scene.actors.get(id)
+  return !!a && g.you.alive && !scene.ghost && id !== g.seat && !a.hidden && scene.watchers(a.x, a.y, id).includes(g.seat)
+}
 function strikesTick() {
   for (; strikesSeen < g.strikes.length; strikesSeen++) {
     const s = g.strikes[strikesSeen], v = g.players[s.victim]
@@ -1360,6 +1381,8 @@ function strikesTick() {
       if (g.strike?.by === g.seat && g.strike.victim === v.id && s.how === 'stabbed') scene.burst(scene.me.x, scene.me.y - 20, 'blood', 20)
       if (g.strike?.by === g.seat && g.strike.victim === v.id) toast(s.how === 'stabbed' ? `Your blade finds ${v.name}. Nobody saw. Tonight the contract makes it official, without a single candle.` : `${v.name} drinks from your poisoned station and falls.`)
       else if (v.isYou) { scene.flash('#c0283a'); toast(s.how === 'stabbed' ? 'A blade, from behind. The castle goes dark around you. You walk on as a ghost.' : 'The station was poisoned. Your throat burns, the floor rushes up. You walk on as a ghost.') }
+      else if (saw && s.how === 'stabbed' && g.strike?.victim === v.id && sawDoer(g.strike.by) && s.room && run('sawHatch', g.seat, g.strike.by, s.room, 'stab') !== false) {
+        scene.flash('#c0283a'); scene.shake(6); toast(`You saw ${g.players[g.strike.by].name} strike ${v.name} down in ${where}! Written in your notebook.`) }
       else if (saw) toast(`${v.name} ${s.how === 'stabbed' ? 'drops without a sound' : 'clutches their throat and falls'}. Right there, in ${where}.`)
       else toast(`A scream echoes from ${where}. Someone will not see dusk.`)
       sealedLog.push(`Day ${g.day}: ${v.name} fell by day (${s.how}). The contract makes it official tonight: the Hollow spend one of their two kills without candles.`)
@@ -1932,6 +1955,8 @@ function render(force = false) {
   el.dataset.k = html ? (sealing?.what === 'table' ? 'tour' : busy ? '' : sheet?.k ?? g.phase) : ''
   el.classList.toggle('cine', !!html && !['', 'lobby', 'title', 'tour', 'murmurs', 'slate', 'finding', 'missionDone', 'reveal', 'task'].includes(el.dataset.k ?? '')) // story beats: letterbox, no box
   el.classList.toggle('paper', !!html && !['', 'lobby', 'title', 'tour', 'murmurs', 'task', 'fake'].includes(el.dataset.k ?? '')) // every pop-up card is a letter on paper
+  el.classList.toggle('opened', !!html && el.dataset.k === paperK) // the same letter redrawn (a purchase, a tick): don't unfold it again
+  paperK = html ? el.dataset.k ?? '' : ''
   const sayBox = document.getElementById('say') as HTMLInputElement | null, sayKeep = sayBox?.value ?? '', sayHad = sayFocus || document.activeElement === sayBox
   sayFocus = false
   if (force || inner.dataset.html !== html) {
@@ -2357,17 +2382,17 @@ const STEPS: [string, string, string][] = [
 const CLIPS: [string, [string, string, string, string][]][] = [
   ['THE CASTLE', [['walk', 'W A S D', 'Walk the halls', 'phone: drag'], ['run', 'SHIFT', 'Run by day', 'hold while walking'], ['goto', 'G', 'Walk to your next task', 'the castle walks you there'],
     ['use', 'E / SPACE', 'Use a station', 'phone: the USE button'], ['map', 'M', 'The map: tap a room to go', 'four floors, every room']]],
-  ['ROOM TASKS', [['task-music', '1 2 3', 'Play the organ', 'Music Room'], ['task-clock', 'CLICK', 'Set the stopped clock', 'Clock Room'], ['task-belltower', 'SPACE', 'Pull on the swing', 'Bell Tower'],
-    ['task-observatory', 'CLICK', 'Trace the constellation', 'Observatory'], ['task-crypt', 'A / D', 'Shove the tomb lid', 'Crypt'], ['task-library', 'CLICK', 'Redraw the sigil', 'Library'],
-    ['task-tunnels', 'CLICK', 'Find the shortest way out', 'Tunnels'], ['task-kitchen', 'CLICK', 'Catch the good things', 'Kitchen']]],
+  ['SILVER', [['coin', 'W A S D', 'Grab the silver', 'stray coins and purses, first come'], ['shop', 'E', 'Buy from the Steward', 'shields, antidotes, blades']]],
+  ['ROOM TASKS', [['task-music', '1 2 3', 'Play the organ', 'hit each note as it reaches the keys'], ['task-belltower', 'SPACE', 'Pull on the swing', 'Bell Tower: pull when the rope glows'],
+    ['task-crypt', 'A / D', 'Shove the tomb lid', 'Crypt: left, right, heave'], ['task-kitchen', 'CLICK', 'Follow the spoon, stir the stew', 'Kitchen: two tasks, one room']]],
   ['THE TABLE', [['table', 'ENTER', 'Talk: alibis and accusations', 'or hold the mic with friends'], ['slate', 'CLICK', 'The slates turn', 'chalked in secret, counted sealed']]],
   ['NIGHT', [['sneak', 'SHIFT', 'Sneak the dark halls', 'quieter, slower'], ['night', 'W A S D', 'Watch for cloaked figures', 'or E at your bed to sleep']]],
-  ['HOLLOW ONLY', [['poison', 'P', 'Poison a station', 'needs a vial from the shop'], ['bar', 'B', 'Bar a door shut', 'two a day, 20 seconds'], ['flood', 'F', 'Flood the castle', 'from day 2: everyone runs']]],
+  ['HOLLOW ONLY', [['stab', 'K', 'Strike in the dark', 'unseen, next to a guest'], ['poison', 'P', 'Poison a station', 'needs a vial from the shop'], ['bar', 'B', 'Bar a door shut', 'two a day, 20 seconds'], ['flood', 'F', 'Flood the castle', 'from day 2: everyone runs']]],
 ]
 const ITEMS: [string, number, string, string, string][] = [
   ['Shield', SHIELD_COST, 'KEEPER', 'Turns one blade at night, if you are in your bed.', 'shield'],
   ['Antidote', ANTIDOTE_COST, 'KEEPER', 'Cures one poisoning.', 'drop'],
-  ['Dagger', DAGGER_COST, 'HOLLOW', 'One silent stab by day: K beside a guest nobody else can see.', 'dagger'],
+  ['Dagger', DAGGER_COST, 'HOLLOW', 'One stab by day: K beside a guest. Strike unseen, or be named for it.', 'dagger'],
   ['Poison', POISON_COST, 'HOLLOW', 'Taint a room’s station: the next guest to work it pays. P in a room.', 'poison'],
 ]
 function titleHTML(panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) {
@@ -2407,8 +2432,8 @@ function titleHTML(panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) 
       <ol class="tsteps">${STEPS.map(([t, d, i], n) => `<li style="--i:${n}">${ico(i, 32)}<b>${n + 1}. ${t}</b><span>${d}</span></li>`).join('')}</ol>
       <div class="twin"><div><b class="gold">KEEPERS WIN</b><span>when the castle’s task bar is full, or every Hollow is banished.</span></div><div><b class="red">HOLLOW WIN</b><span>when they match the Keepers in number.</span></div></div></section>
     <section class="tsec" id="t-5"><p class="kicker">— CONTROLS</p><h2>Every key, shown in play.</h2>
-      ${CLIPS.map(([group, list]) => `<h3 class="tcgroup">${group}</h3><div class="tclips">${list.map(([f, k, t, d]) => `<figure class="tclip"><video src="/media/clips/${f}.mp4" autoplay muted loop playsinline preload="metadata"></video>
-        <figcaption><span class="kk">${k.split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join('')}</span><b>${esc(t)}</b><small>${esc(d)}</small></figcaption></figure>`).join('')}</div>`).join('')}
+      ${CLIPS.map(([group, list], gi) => `<h3 class="tcgroup${gi === 4 ? ' red' : ''}"><span>${group}</span></h3><div class="tclips">${list.map(([f, k, t, d], i) => `<figure class="tclip${gi === 4 ? ' red' : ''}" style="--i:${i}"><div class="tcv"><video data-src="/media/clips/${f}.mp4" poster="/media/clips/${f}.jpg" muted loop playsinline preload="none"></video><span class="tck">${k.split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join('<i>/</i>')}</span></div>
+        <figcaption><b>${esc(t)}</b><small>${esc(d)}</small></figcaption></figure>`).join('')}</div>`).join('')}
       <p class="kicker" style="margin-top:28px">— SILVER AND THE SHOP</p>
       <div class="titems">${ITEMS.map(([n, c, who, d, i]) => `<article>${ico(i, 32)}<b>${n}</b><em class="${who === 'HOLLOW' ? 'red' : 'gold'}">${who} · ${c} SILVER</em><span>${d}</span></article>`).join('')}</div>
       <p class="tnote">Silver is shared and first-come: purses and stray coins lie around the castle. Gold is only the castle’s task bar.</p></section>
@@ -2854,3 +2879,14 @@ if (import.meta.env.DEV) (window as unknown as { __hm: object }).__hm = {
   setDay(sec: number) { dayLeft = sec },
 }
 if (import.meta.env.DEV) Object.assign((window as unknown as { __hm: object }).__hm, { clearSheet() { sheet = null; render() }, lobbyAs(addr = '0x5eA1ed00000000000000000000000000c0FfEe01') { ownAddr = addr; playMode = 'own'; sheet = { k: 'title', panel: 'lobby' }; render() } })
+
+
+// the landing's clips: Chrome parks muted autoplay videos (offscreen, or too many at once) and some never resume; play what's on screen, pause the rest
+setInterval(() => {
+  for (const v of document.querySelectorAll<HTMLVideoElement>('.tclip video, .tvid video')) {
+    const r = v.getBoundingClientRect(), seen = r.bottom > 0 && r.top < innerHeight && r.width > 0
+    if (v.dataset.src && r.top < innerHeight * 2 && r.bottom > -innerHeight && r.width > 0) { v.src = v.dataset.src; delete v.dataset.src } // fetch only when it nears the screen
+    if (seen && v.paused && !document.hidden) void v.play().catch(() => {})
+    else if (!seen && !v.paused) v.pause()
+  }
+}, 700)

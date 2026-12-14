@@ -63,7 +63,7 @@ p { margin: .35em 0; }
 
 /* ---------------------------------------------------------------- the screen */
 .game { position: fixed; inset: 0; overflow: hidden; background: #080a07; }
-#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; image-rendering: pixelated; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; image-rendering: pixelated; filter: saturate(1.12) contrast(1.06); } /* the same grade the landing clips show */
 .game.ghosted #cv { filter: saturate(.35) hue-rotate(160deg); }
 .hud { position: absolute; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 16px; pointer-events: none; z-index: 3; }
 .hud > * { pointer-events: auto; }
@@ -1266,15 +1266,41 @@ html.calm .bellban { animation: none; }
 .cnight a { margin-left: auto; color: #f2c14e; font: .6rem var(--px); }
 .endrow { position: sticky; bottom: -26px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 12px 0; margin: 0 -10px; background: linear-gradient(#e6d3a800, #e6d3a8 30%); z-index: 3; }
 .endrow .btn { min-width: 0 !important; margin: 0 !important; }
-/* landing: looping clips of every action, each with its key */
-.tcgroup { margin: 30px 0 12px; font: 700 .72rem var(--px); letter-spacing: .3em; color: var(--gold); }
-.tcgroup::before, .tcgroup::after { content: ' — '; color: #5a4a32; }
-.tclips { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; max-width: 1120px; margin: 0 auto; text-align: left; }
-.tclip { margin: 0; background: #14101c; box-shadow: 0 0 0 2px #000, 0 0 0 4px #3a3026; transition: transform .15s steps(3), box-shadow .15s steps(3); }
-.tclip:hover { transform: translateY(-4px); box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--gold), 0 12px 24px #0008; }
-.tclip video { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #07060c; image-rendering: pixelated; }
-.tclip figcaption { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; padding: 10px 12px 12px; }
-.tclip .kk { grid-row: span 2; display: flex; flex-direction: column; gap: 3px; }
-.tclip kbd { padding: 3px 7px; font: 700 .6rem var(--px); color: #1a120c; background: var(--gold); box-shadow: 0 2px 0 #000; text-align: center; white-space: nowrap; }
-.tclip b { font: 700 .72rem var(--px); letter-spacing: .06em; color: var(--ink); }
-.tclip small { color: var(--muted); font-size: .8rem; }
+.tletter, .tletter * { text-shadow: none; } /* the title screen's 3px shadow doubled every line on paper */
+/* landing: every action as a little looping clip, its key stamped on it */
+.tcgroup { display: flex; align-items: center; gap: 14px; max-width: 1140px; margin: 34px auto 14px; font: 700 .72rem var(--px); letter-spacing: .3em; color: var(--gold); }
+.tcgroup::before, .tcgroup::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, transparent, #5a4a32 30%, #5a4a32 70%, transparent); }
+.tcgroup.red { color: #e0606a; }
+.tclips { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px; max-width: 1140px; margin: 0 auto; text-align: left; }
+.tclip { flex: 0 1 540px; margin: 0; background: #14101c; box-shadow: 0 0 0 2px #000, 0 0 0 4px #3a3026, 0 10px 0 -2px #000; animation: clipin .5s steps(5) both; animation-delay: calc(var(--i) * 90ms);
+  transition: transform .15s steps(3), box-shadow .15s steps(3); }
+.tclip:hover { transform: translateY(-6px) rotate(-.4deg); box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--gold), 0 0 26px #f2c14e44, 0 16px 0 -2px #000; }
+.tclip.red:hover { box-shadow: 0 0 0 2px #000, 0 0 0 4px #c0303a, 0 0 26px #c0303a55, 0 16px 0 -2px #000; }
+.tcv { position: relative; overflow: hidden; }
+.tcv video { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #07060c; image-rendering: pixelated; filter: saturate(1.1) contrast(1.05); transition: transform .4s steps(4); }
+.tclip:hover .tcv video { transform: scale(1.06); }
+.tcv::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: repeating-linear-gradient(0deg, #0000 0 2px, #0002 2px 3px), radial-gradient(ellipse at center, #0000 55%, #000a); }
+.tcv::after { content: ''; position: absolute; inset: 0 auto 0 -40%; width: 30%; z-index: 1; pointer-events: none; background: linear-gradient(100deg, #0000, #fff2, #0000); transform: skewX(-12deg); }
+.tclip:hover .tcv::after { animation: sheen .7s steps(7); }
+.tck { position: absolute; left: 14px; bottom: 16px; z-index: 2; display: flex; align-items: center; gap: 4px; }
+.tck i { font: 700 .6rem var(--px); color: #fff8; font-style: normal; text-shadow: 1px 1px 0 #000; }
+.tck kbd { display: inline-grid; place-items: center; min-width: 42px; height: 42px; padding: 0 11px; font: 700 .8rem var(--px); color: #2a1d10; white-space: nowrap;
+  background: linear-gradient(180deg, #fff6dc, #ead39a); box-shadow: 0 0 0 2px #000, inset 0 -5px 0 #b8964e, inset 0 2px 0 #fffbe8, 0 4px 0 #000; animation: keyhit 2.4s steps(2) infinite; animation-delay: calc(var(--i) * .3s); }
+.tclip.red .tck kbd { background: linear-gradient(180deg, #ffd8d8, #e08a8a); box-shadow: 0 0 0 2px #000, inset 0 -5px 0 #a03a40, inset 0 2px 0 #fff0f0, 0 4px 0 #000; }
+.tclip figcaption { padding: 11px 13px 13px; border-top: 2px solid #000; background: linear-gradient(180deg, #1c1626, #14101c); }
+.tclip b { display: block; font: 700 .82rem var(--px); letter-spacing: .06em; color: var(--ink); }
+.tclip:hover b { color: var(--gold); }
+.tclip small { color: var(--muted); font-size: .82rem; }
+@keyframes keyhit { 0%, 80%, 100% { transform: translateY(-2px); } 86%, 94% { transform: translateY(2px); box-shadow: 0 0 0 2px #000, inset 0 -2px 0 #b8964e, 0 1px 0 #000; } }
+@keyframes clipin { from { opacity: 0; transform: translateY(18px); } }
+@keyframes sheen { to { left: 120%; } }
+html.calm .tclip, html.calm .tck kbd { animation: none; }
+/* the Steward's shop (and any choice list) on paper: light cards with ink, not dark boxes with dark text */
+#sheet.paper .move { background: #f6ead0; color: #2a1d10; box-shadow: 0 0 0 2px #2a1d10, 0 4px 0 #2a1d10; border: 0; }
+#sheet.paper .move b { color: #2a1d10; }
+#sheet.paper .move span, #sheet.paper .move small { color: #6a5638; }
+#sheet.paper .move:not(:disabled):hover { background: #fff6dc; transform: translateY(-2px); box-shadow: 0 0 0 2px #2a1d10, 0 6px 0 #2a1d10, 0 0 0 5px #f2c14e88; }
+#sheet.paper .move:disabled { opacity: .55; filter: grayscale(.6); }
+/* a letter already open, redrawn: no second unfold, no ink fading in again (the buttons keep their glow) */
+#sheet.paper.opened .sheet, #sheet.paper.opened .sheet::before, #sheet.paper.opened .sheet > *, #sheet.paper.opened .burst, #sheet.paper.opened .dframe { animation: none; }
+#sheet.paper.opened .btn:not(.ghost):not(.chalk) { animation: glowpulse 2.4s steps(6) infinite; }

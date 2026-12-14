@@ -402,6 +402,28 @@ test('hatch sightings: a Keeper who saw a Hollow use a hatch names them at the t
   assert.ok(tried >= 10 && named === tried, `named ${named} of ${tried}`)
 })
 
+test('seen deeds: a Keeper bot who saw a stab or the sluice chain grows sure of it and says what it saw', () => {
+  for (const [what, word] of [['stab', /blade/], ['flood', /sluice/]] as const) {
+    let named = 0, tried = 0
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = new Game(seed, { chapter: 2 })
+      g.start(); g.beginDay()
+      while (g.phase !== 'explore' && g.phase !== 'end') { if (g.phase === 'mission') g.mission(0, false); else g.autoStep() }
+      if (g.phase !== 'explore') continue
+      const hollow = g.bots.find(b => b.alive && b.traitor), keeper = g.bots.find(b => b.alive && !b.traitor && b.id !== g.silenced)
+      if (!hollow || !keeper) continue
+      tried++
+      const before = g.sus[keeper.id][hollow.id]
+      assert.ok(g.sawHatch(keeper.id, hollow.id, 'kitchen', what))
+      assert.ok(g.sus[keeper.id][hollow.id] >= before + 4, 'the witness is sure')
+      g.toTable()
+      const line = g.testimony().find(x => x.who === keeper.id)
+      if (line && line.target === hollow.id && line.strong && word.test(line.text)) named++
+    }
+    assert.ok(tried >= 10 && named === tried, `${what}: named ${named} of ${tried}`)
+  }
+})
+
 test('sealed games: roles come from the deal, the chain verdict decides banish and blade, and nothing kills off chain', () => {
   const g = new Game(7, { chapter: 2, seats: 9 })
   const dealt = [false, true, false, false, true, false, false, false, false]

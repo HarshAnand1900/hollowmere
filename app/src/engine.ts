@@ -101,7 +101,7 @@ export type Grade = 'excellent' | 'good' | 'poor' | 'failed'
 export interface MissionResult { name: string; gained: number; saboteurs: number; progress: number; goal: number; contributions: number; grade: Grade }
 export type VoteCost = 'sealed' | 'candle' | 'flood'
 export interface Memory { day: number; kind: 'searched' | 'accused' | 'defended' | 'challenged'; by: number; of: number }
-export const SHIELD_COST = 20, WISH_COST = 5, TORCH_COST = 10, SEAL_COST = 25, FORGE_COST = 15, POISON_COST = 30, DAGGER_COST = 40, ANTIDOTE_COST = 15
+export const SHIELD_COST = 20, WISH_COST = 5, TORCH_COST = 10, SEAL_COST = 25, FORGE_COST = 15, POISON_COST = 20, DAGGER_COST = 25, ANTIDOTE_COST = 20
 /** The Steward's stock for a whole game, shared by every guest: once it's gone, it's gone. */
 export const STOCK = { shield: 3, antidote: 2, dagger: 1, poison: 1 }
 /** The contract's item bits and prices (Hollowmere.sol SHIELD..POISON, price()). */
@@ -153,6 +153,8 @@ export function mulberry32(seed: number) {
   }
 }
 
+/** What a guest can be seen doing that only the Hollow do. */
+export type Deed = 'hatch' | 'stab' | 'flood'
 export class Game {
   players: Player[] = []
   phase: Phase = 'lobby'
@@ -1076,13 +1078,16 @@ export class Game {
   }
 
   /** Hatch sightings: a guest saw someone use a Hollow passage. Only the Hollow can, so it's near-proof. */
-  hatches: { day: number; by: number; of: number; room: Room; told?: boolean }[] = []
+  hatches: { day: number; by: number; of: number; room: Room; told?: boolean; what?: Deed }[] = []
   /** `by` watched `of` climb through a hatch in `room`. A Hollow covers for its partner; you get a notebook clue. */
-  sawHatch(by: number, of: number, room: Room) {
+  sawHatch(by: number, of: number, room: Room, what: Deed = 'hatch') {
     const w = this.players[by], u = this.players[of]
-    if (!w?.alive || !u?.alive || by === of || (w.traitor && u.traitor) || this.hatches.some(h => h.by === by && h.of === of && h.day === this.day)) return false
-    this.hatches.push({ day: this.day, by, of, room })
-    if (by === this.seat) this.findings.unshift({ day: this.day, room, lines: [`You saw ${u.name} climb through a hatch in ${the(room)}. Only the Hollow know those passages.`], fx: 'clue', names: [of] })
+    if (!w?.alive || !u?.alive || by === of || (w.traitor && u.traitor) || this.hatches.some(h => h.by === by && h.of === of && h.day === this.day && (h.what ?? 'hatch') === what)) return false
+    this.hatches.push({ day: this.day, by, of, room, what })
+    if (!this.isHuman(by) && what !== 'hatch') this.sus[by][of] += what === 'stab' ? 9 : 4 // a bot who saw it is sure, and will say so
+    if (by === this.seat) this.findings.unshift({ day: this.day, room, lines: [what === 'stab' ? `You saw ${u.name} strike a guest down in ${the(room)}. Nobody but the Hollow carries a blade.`
+      : what === 'flood' ? `You saw ${u.name} pull the sluice chain in ${the(room)}, just before the castle flooded. Only the Hollow would.`
+      : `You saw ${u.name} climb through a hatch in ${the(room)}. Only the Hollow know those passages.`], fx: what === 'stab' ? 'trap' : 'clue', names: [of] })
     return true
   }
   /** The rooms an alibi may name today. */
@@ -1405,9 +1410,11 @@ export class Game {
       const h = this.hatches.find(x => x.by === b.id && !x.told && x.day >= this.day - 1 && this.players[x.of].alive)
       if (h) {
         h.told = true
-        for (const o of this.bots) if (o.alive && !o.traitor && o.id !== h.of) this.sus[o.id][h.of] += 2.5
+        for (const o of this.bots) if (o.alive && !o.traitor && o.id !== h.of) this.sus[o.id][h.of] += h.what === 'stab' ? 5 : 2.5
         const t = this.players[h.of], T = t.isYou ? 'you' : t.name
-        return { who: b.id, target: h.of, text: `I saw ${T} climb through a hatch in ${the(h.room)}. A hatch nobody else can open. Only the Hollow know those passages.`, strong: true }
+        return { who: b.id, target: h.of, strong: true, text: h.what === 'stab' ? `I saw ${T} do it. In ${the(h.room)}, a blade, and then they walked away like nothing happened.`
+          : h.what === 'flood' ? `I saw ${T} pull the sluice chain in ${the(h.room)}, right before the water came. Explain that.`
+          : `I saw ${T} climb through a hatch in ${the(h.room)}. A hatch nobody else can open. Only the Hollow know those passages.` }
       }
       const mem = [...this.memory].reverse().find(e => e.of === b.id && this.isHuman(e.by) && this.players[e.by].alive && e.day >= this.day - 1)
       const when = mem?.day === this.day ? 'today' : 'yesterday', to = mem && !this.players[mem.by].isYou ? `${this.players[mem.by].name}, ` : ''
@@ -1762,13 +1769,13 @@ export class Game {
   /** The Flood, a split sabotage (Among Us' O2, in a castle): a Hollow opens the Cistern sluice and slips the bell rope
    *  at once. Two stations four floors apart; the Keepers must reach both (any order) before the water does, or the
    *  cellar strongroom floods and the Hoard loses coins. Once a day. Nobody is told who started it. */
-  flood: { until: number; fixed: FloodStation[]; day: number } | null = null
+  flood: { until: number; fixed: FloodStation[]; day: number; by?: number } | null = null
   floodDay = 0
   startFlood(by: number, now: number) {
     const p = this.players[by]
     if (!p?.traitor || !p.alive || this.phase !== 'explore' || this.flood || this.floodDay === this.day || this.day < 2) return false
     this.floodDay = this.day
-    this.flood = { until: now + FLOOD_SECS, fixed: [], day: this.day }
+    this.flood = { until: now + FLOOD_SECS, fixed: [], day: this.day, by }
     return true
   }
   /** Someone stands at a station while the water rises. Returns true when that closes the flood. */
