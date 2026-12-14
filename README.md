@@ -5,24 +5,24 @@
 
 A walkable pixel-art castle. 7 to 12 guests, a few of them secretly Hollow. Roles, votes, night kills and found relics are encrypted on chain with [Zama's FHEVM](https://docs.zama.ai/protocol), live on Sepolia. The contract deals, counts and judges **under encryption**, and publishes only each verdict, with a KMS proof it checks on chain.
 
-**[▶ Play free, no wallet](https://hollowmere-fhe.duckdns.org)** · **[🎬 3-minute demo](https://x.com/harsh1900h/status/2132535377647038489)** · **[✓ Every game, proven](https://hollowmere-fhe.duckdns.org/?proof)** · **[Contract on Sepolia](https://sepolia.etherscan.io/address/0xF22c596cF4D150dcbdc0E211E10031B854A6984E#code)**
+**[▶ Play free, no wallet](https://hollowmere-fhe.duckdns.org)** · **[🎬 3-minute demo](https://x.com/harsh1900h/status/2132535377647038489)** · **[🧭 Judge guide](https://hollowmere-fhe.duckdns.org/?judge)** · **[✓ Every game, proven](https://hollowmere-fhe.duckdns.org/?proof)** · **[Contract on Sepolia](https://sepolia.etherscan.io/address/0xF22c596cF4D150dcbdc0E211E10031B854A6984E#code)**
 
 Built for the Zama Developer Program, Season 5: Confidential Gaming.
 
-![Hollowmere landing page: a castle at night](docs/shots/landing.jpg)
+![Hollowmere landing page: a castle at night](app/public/media/shots/landing.jpg)
 
 ## A game in six pictures
 
 | | |
 |---|---|
-| ![Your sealed letter](docs/shots/letter.jpg) | ![A relic found in a task](docs/shots/relic.jpg) |
+| ![Your sealed letter](app/public/media/shots/letter.jpg) | ![A relic found in a task](app/public/media/shots/relic.jpg) |
 | **1. Your letter.** The contract deals roles with `FHE.randEuint16`, so nobody picks the Hollow, not even the developer. Your tab decrypts your letter with your own key; on chain only your seat may open it. | **2. The day.** Walk four floors and play a room task in each. Every task rolls for a relic on chain: public odds, private result. Fill the castle's bar and the Keepers win. |
-| ![A Hollow stabs unseen](docs/shots/stab.jpg) | ![The castle floods](docs/shots/flood.jpg) |
+| ![A Hollow stabs unseen](app/public/media/shots/stab.jpg) | ![The castle floods](app/public/media/shots/flood.jpg) |
 | **3. The Hollow strike.** A knife in the dark, a poisoned task station, a flooded castle. Get seen doing it and a witness names you at the table. | **4. Sabotage.** A Hollow opens the sluice and the strongroom floods. Keepers have 45 seconds to reach the Cistern and the Bell Tower, or the castle's bar loses coin. Nobody is told who started it. |
-| ![The Round Table](docs/shots/table.jpg) | ![Ravi is banished](docs/shots/banished.jpg) |
+| ![The Round Table](app/public/media/shots/table.jpg) | ![Ravi is banished](app/public/media/shots/banished.jpg) |
 | **5. The Round Table.** Alibis, accusations, then everyone chalks a name. Each slate is encrypted before it leaves your tab; the contract adds them without reading one. | **6. The verdict.** Only the banished name is decrypted. **Their role stays sealed** until the game ends, so you never know if you got it right. Then night falls. |
 
-![A scream in the dark](docs/shots/night.jpg)
+![A scream in the dark](app/public/media/shots/night.jpg)
 
 At night the Hollow's target, their candles on the altar and any Ward in a pocket are weighed together under encryption. The chain reveals one thing: who didn't wake up.
 
@@ -42,7 +42,7 @@ Keepers win when every Hollow is banished, or when the castle's task bar fills. 
 | No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 32–39% vs 47.9%, Hollow 7–24% vs 51.1%) | same report |
 | Tests | 38 contract tests (mock FHEVM, HCU budgets, fair deal), 46 engine tests, 4 end to end | see Tests below |
 
-![The proof page: 66 games, 70 verdicts proven, 0 mismatches](docs/shots/proof.jpg)
+![The proof page: 66 games, 70 verdicts proven, 0 mismatches](app/public/media/shots/proof.jpg)
 
 **The proof page** ([/?proof](https://hollowmere-fhe.duckdns.org/?proof), no wallet) reads every game on every Hollowmere contract straight from Sepolia: each verdict's proof transaction, then Zama's KMS public decryption of the roles, then checks each banishment and the winner against them. A single game: [`?verify=37`](https://hollowmere-fhe.duckdns.org/?verify=37&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) or [`?verify=45`](https://hollowmere-fhe.duckdns.org/?verify=45&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) (both on the first contract); every Chronicle links its own.
 

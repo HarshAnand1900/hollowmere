@@ -3,6 +3,8 @@
 import { ethers } from 'ethers'
 import ABI from './chain/Hollowmere.abi.json' with { type: 'json' }
 import { fheFor, NONE, type ChainInfo } from './chain/client.ts'
+import { shell } from './judge.ts'
+import { ico } from './icons.ts'
 
 export type Check = { ok: boolean | null; text: string; tx?: string } // ok null: not checkable (yet)
 export type Verdict = { kind: 'day' | 'night'; day: number; seat: number; extra: boolean; tx: string } // extra: held, a Ward or shield turned the blade (nights)
@@ -104,46 +106,65 @@ export function checkRoles(roles: boolean[], hollowCount: number, verdicts: Verd
   return out
 }
 
-/** The page: a full-screen panel over the castle, filled in as the checks come back. */
+const scan = 'https://sepolia.etherscan.io', esc = (s: unknown) => String(s).replace(/</g, '&lt;')
+const proofA = (tx?: string) => tx ? `<a class="vtx" href="${scan}/tx/${tx}" target="_blank" rel="noopener">proof ↗</a>` : ''
+const mark = (ok: boolean | null) => `<i class="vmk ${ok === true ? 'ok' : ok === false ? 'no' : 'na'}">${ok === true ? '✓' : ok === false ? '✗' : '·'}</i>`
+/** Loading: the note, and a bar that follows any percentage in it. */
+const loading = (main: HTMLElement) => {
+  main.insertAdjacentHTML('beforeend', `<div class="vload"><p class="vnote">Starting…</p><div class="vprog"><i></i></div></div>`)
+  return (s: string) => { const n = main.querySelector('.vnote'), b = main.querySelector<HTMLElement>('.vprog i'), m = /(\d+)%/.exec(s)
+    if (n) n.textContent = s; if (b && m) b.style.width = m[1] + '%' }
+}
+const steps = `<div class="vsteps">
+  <div><b>1</b><span><em>Read</em> the contract’s events from a public Sepolia RPC. No wallet, no game server.</span></div>
+  <div><b>2</b><span><em>Verdicts</em>: each one was accepted only after the contract checked Zama KMS signatures on its decryption.</span></div>
+  <div><b>3</b><span><em>Replay</em>: for ended games the KMS decrypts every role, and each banishment and the winner are checked against them.</span></div></div>`
+const foot = (addr: string, cmd: string) => `<p class="sub vfoot">Contract <a href="${scan}/address/${addr}" target="_blank" rel="noopener">${addr}</a>${new URLSearchParams(location.search).get('c') ? ' (an earlier deploy)' : ' (source verified on Etherscan)'}. Same check from a terminal: <code>node --experimental-strip-types tools/verify.ts ${cmd}</code></p>`
+
+/** ?verify=<id>: one game, line by line. */
 export async function showVerify(id: number) {
-  const el = document.createElement('div'); el.className = 'verify'; document.body.appendChild(el)
-  const scan = 'https://sepolia.etherscan.io', link = (tx?: string) => tx ? ` <a href="${scan}/tx/${tx}" target="_blank" rel="noopener">proof ↗</a>` : ''
-  const head = `<h1>VERIFY GAME #${id}</h1><p class="sub">Read straight from Sepolia: a public RPC for the contract’s events, Zama’s KMS for the roles. No wallet, no game server.</p>`
-  el.innerHTML = `<div class="vbox">${head}<p class="vnote">Starting…</p></div>`
+  const main = shell('verify', `<p class="kicker">— THE PUBLIC RECORD</p><h1>Game #${id}</h1>`), note = loading(main)
   try {
     const info = await chainInfo(new URLSearchParams(location.search).get('c'))
-    const r = await verifyGame(info, id, s => { const n = el.querySelector('.vnote'); if (n) n.textContent = s })
-    const bad = r.checks.some(k => k.ok === false)
-    el.innerHTML = `<div class="vbox">${head}
-      <p class="vres ${bad ? 'no' : 'ok'}">${bad ? '✗ A CHECK FAILED' : r.roles ? '✓ EVERY CHECK PASSED' : '✓ VERDICTS CHECKED · ROLES STILL SEALED'}</p>
-      <ul class="vlist">${r.checks.map(k => `<li class="${k.ok === true ? 'ok' : k.ok === false ? 'no' : 'na'}"><b>${k.ok === true ? '✓' : k.ok === false ? '✗' : '·'}</b> ${k.text}${link(k.tx)}</li>`).join('')}</ul>
-      ${r.roles ? `<div class="vroles">${r.roles.map((h, i) => `<span class="${h ? 'h' : ''}">Seat ${i + 1}: ${h ? 'HOLLOW' : 'Keeper'}</span>`).join('')}</div>` : ''}
-      <p class="sub">Contract: <a href="${scan}/address/${info.hollowmere}" target="_blank" rel="noopener">${info.hollowmere}</a> (source verified). Each proof is the transaction that handed the KMS-signed decryption to the contract, which checks the signatures before it accepts a verdict.</p>
-      <p class="sub">Same check from a terminal: <code>node --experimental-strip-types tools/verify.ts ${id}</code></p>
-      <a class="btn" href="/">PLAY HOLLOWMERE</a></div>`
+    const r = await verifyGame(info, id, note)
+    const bad = r.checks.some(k => k.ok === false), seats = Array.from({ length: r.n }, (_, i) => r.roles ? (r.roles[i] ? 'h' : 'k') : 's')
+    const gone = new Map(r.verdicts.filter(v => v.seat !== NONE).map(v => [v.seat, v.kind]))
+    main.querySelector('.vload')!.outerHTML = `
+      <p class="vres ${bad ? 'no' : r.roles ? 'ok' : 'na'}">${bad ? '✗ A CHECK FAILED' : r.roles ? '✓ EVERY CHECK PASSED' : '✓ VERDICTS PROVEN · ROLES STILL SEALED'}</p>
+      <div class="vstats"><div><b>${r.n}</b><span>SEATS</span></div><div><b>${r.hollowCount}</b><span>HOLLOW DEALT</span></div><div><b>${r.verdicts.length}</b><span>VERDICTS PROVEN</span></div>
+        <div class="${r.winner === 'hollow' ? 'red' : r.winner ? 'gold' : ''}"><b>${r.winner ? r.winner.toUpperCase() : '—'}</b><span>${r.winner ? 'WON ON CHAIN' : 'NOT ENDED ON CHAIN'}</span></div></div>
+      <h2 class="vh">THE TABLE</h2>
+      <div class="vseats">${seats.map((k, i) => `<span class="${k}${gone.has(i) ? ' gone' : ''}"><b>${i + 1}</b>${k === 'h' ? 'HOLLOW' : k === 'k' ? 'KEEPER' : 'SEALED'}${gone.has(i) ? `<small>${gone.get(i) === 'day' ? 'banished' : 'killed'}</small>` : ''}</span>`).join('')}</div>
+      <h2 class="vh">EVERY CHECK</h2>
+      <ol class="vline">${r.checks.map(k => `<li class="${k.ok === true ? 'ok' : k.ok === false ? 'no' : 'na'}">${mark(k.ok)}<span>${k.text}</span>${proofA(k.tx)}</li>`).join('')}</ol>
+      <h2 class="vh">HOW IT IS CHECKED</h2>${steps}${foot(info.hollowmere, String(id))}`
   } catch (e) {
-    el.innerHTML = `<div class="vbox">${head}<p class="vres no">Could not verify: ${String((e as Error).message ?? e).slice(0, 200).replace(/</g, '&lt;')}</p><a class="btn" href="/">PLAY HOLLOWMERE</a></div>`
+    main.querySelector('.vload')!.outerHTML = `<p class="vres no">Could not verify: ${esc(String((e as Error).message ?? e).slice(0, 200))}</p>`
   }
 }
 
 /** ?proof: every game on the contract at once. */
 export async function showProof() {
-  const el = document.createElement('div'); el.className = 'verify'; document.body.appendChild(el)
-  const scan = 'https://sepolia.etherscan.io'
-  const head = `<h1>EVERY GAME, PROVEN</h1><p class="sub">Every game this contract has dealt, read straight from Sepolia (public RPC) and Zama’s KMS (public decryption). No wallet, no game server.</p>`
-  el.innerHTML = `<div class="vbox">${head}<p class="vnote">Starting…</p></div>`
+  const main = shell('proof', `<p class="kicker">— THE PUBLIC RECORD</p><h1>Every game, proven.</h1>
+    <p class="sub">Every game this contract has dealt, re-checked right now in your browser.</p>${steps}`), note = loading(main)
   try {
     const info = await chainInfo(null), all: (Report & { c: string })[] = []
-    for (const x of contracts(info)) all.push(...(await verifyAll(x, s => { const n = el.querySelector('.vnote'); if (n) n.textContent = s })).map(r => ({ ...r, c: x.hollowmere })))
+    for (const x of contracts(info)) all.push(...(await verifyAll(x, note)).map(r => ({ ...r, c: x.hollowmere })).reverse()) // newest contract, newest game first
     const ended = all.filter(r => r.roles), verdicts = all.reduce((a, r) => a + r.verdicts.length, 0), bad = all.filter(r => r.checks.some(k => k.ok === false))
-    el.innerHTML = `<div class="vbox">${head}
-      <p class="vres ${bad.length ? 'no' : 'ok'}">${all.length} GAMES · ${verdicts} VERDICTS PROVEN · ${ended.length} ENDED AND REPLAYED · ${bad.length} MISMATCH${bad.length === 1 ? '' : 'ES'}</p>
-      <p class="sub">A verdict is only published after the contract checks the KMS signatures on its decryption, so each one is proven by construction. For every ended game, the KMS decrypts the roles and the page replays each banishment and the winner against them.</p>
-      <ul class="vlist">${all.map(r => { const fail = r.checks.some(k => k.ok === false)
-        return `<li class="${fail ? 'no' : r.roles ? 'ok' : 'na'}"><b>${fail ? '✗' : r.roles ? '✓' : '·'}</b> <a href="/?verify=${r.id}${r.c === info.hollowmere ? '' : `&c=${r.c}`}">Game #${r.id}</a>${r.c === info.hollowmere ? '' : ' (earlier contract)'}: ${r.n} seats, ${r.hollowCount} Hollow, ${r.verdicts.length} verdict${r.verdicts.length === 1 ? '' : 's'}${r.winner ? `, the ${r.winner === 'keepers' ? 'Keepers' : 'Hollow'} won${fail ? ': a check failed' : ', every check passed'}` : ', still running or won off chain (roles stay sealed)'}</li>` }).join('')}</ul>
-      <p class="sub">Contract: <a href="${scan}/address/${info.hollowmere}" target="_blank" rel="noopener">${info.hollowmere}</a> (source verified). Same check from a terminal: <code>node --experimental-strip-types tools/verify.ts all</code></p>
-      <a class="btn" href="/">PLAY HOLLOWMERE</a></div>`
+    const card = (r: Report & { c: string }) => { const fail = r.checks.some(k => k.ok === false), old = r.c !== info.hollowmere
+      return `<a class="vgame ${fail ? 'no' : r.roles ? 'ok' : 'na'}${r.verdicts.length ? '' : ' empty'}" href="/?verify=${r.id}${old ? `&c=${r.c}` : ''}">
+        <header><b>#${r.id}</b>${mark(fail ? false : r.roles ? true : null)}</header>
+        <p>${r.n} seats · ${r.hollowCount} Hollow${old ? ' · <em>earlier contract</em>' : ''}</p>
+        <div class="vpips">${r.verdicts.map(v => `<i class="${v.kind}${v.seat === NONE ? ' none' : ''}" title="${v.kind === 'day' ? 'Day' : 'Night'} ${v.day}"></i>`).join('') || '<small>no verdicts yet</small>'}</div>
+        <footer class="${r.winner === 'hollow' ? 'red' : r.winner ? 'gold' : ''}">${fail ? 'A CHECK FAILED' : r.winner ? `${r.winner.toUpperCase()} WON` : 'SEALED'}</footer></a>` }
+    main.querySelector('.vload')!.outerHTML = `
+      <div class="vstats"><div><b>${all.length}</b><span>GAMES</span></div><div><b>${verdicts}</b><span>VERDICTS PROVEN</span></div>
+        <div><b>${ended.length}</b><span>ENDED AND REPLAYED</span></div><div class="${bad.length ? 'red' : 'ok'}"><b>${bad.length}</b><span>MISMATCH${bad.length === 1 ? '' : 'ES'}</span></div></div>
+      <p class="sub">${ico('seal', 12)} <b>SEALED</b> means the contract has not ended that game (still running, or the castle’s task bar won it off chain), so its roles stay encrypted. Squares: <i class="vkey day"></i> day verdict, <i class="vkey night"></i> night verdict, hollow when nobody fell.</p>
+      <div class="vgames">${all.map(card).join('')}</div>
+      ${all.some(r => !r.verdicts.length) ? `<button class="vghost vmore">SHOW ${all.filter(r => !r.verdicts.length).length} GAMES LEFT BEFORE A VERDICT</button>` : ''}${foot(info.hollowmere, 'all')}`
+    main.querySelector('.vmore')?.addEventListener('click', e => { main.querySelector('.vgames')!.classList.add('all'); (e.target as HTMLElement).remove() })
   } catch (e) {
-    el.innerHTML = `<div class="vbox">${head}<p class="vres no">Could not read the games: ${String((e as Error).message ?? e).slice(0, 200).replace(/</g, '&lt;')}</p><a class="btn" href="/">PLAY HOLLOWMERE</a></div>`
+    main.querySelector('.vload')!.outerHTML = `<p class="vres no">Could not read the games: ${esc(String((e as Error).message ?? e).slice(0, 200))}</p>`
   }
 }

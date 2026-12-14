@@ -102,6 +102,7 @@ let mp: Mp | null = null
 const verifyId = new URLSearchParams(location.search).get('verify') // ?verify=<gameId>: the public check page, over the castle
 if (verifyId && /^\d+$/.test(verifyId)) void import('./verify.ts').then(m => m.showVerify(Number(verifyId)))
 if (new URLSearchParams(location.search).has('proof')) void import('./verify.ts').then(m => m.showProof()) // ?proof: every game on the contract, checked
+if (new URLSearchParams(location.search).has('judge')) void import('./judge.ts').then(m => m.showJudge()) // ?judge: the walkthrough for judges
 let party: 'solo' | 'host' | 'join' = 'solo', partyCode = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? ''
 const friendAddr = new Map<number, string>() // host: each friend's seat -> their wallet address (their key stays in their tab)
 let rolesIn: (() => void) | null = null // host: wakes when a friend's decrypted letter arrives
@@ -2435,7 +2436,7 @@ function titleHTML(panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) 
   const chron = [['DAY 2', 'Lena stood at the Kitchen task a whole bell. The bar did not move.'], ['NIGHT 2', 'Three candles burned on the Turret altar. The Hollow chose Theo.'],
     ['THE SLATE', 'Five chalked Theo. Theo was banished.'], ['THE TRUTH', 'Theo was a Keeper. Lena was Hollow all along.']]
   return `<div class="titlescr">
-    <header class="tbar"><b class="tlogo">${ico('candle', 16)} HOLLOWMERE</b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button></nav></header>
+    <header class="tbar"><b class="tlogo">${ico('candle', 16)} HOLLOWMERE</b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button><a href="/?judge">JUDGES</a></nav></header>
     <p class="phonenote">Best on a computer. On a phone: drag to walk, tap to act, tap a room on the map to go there.</p>
     <section class="thero">
       <div class="tmenu">${panel === 'setup' ? setupHTML() : panel === 'mode' ? modeHTML() : panel === 'guest' ? guestHTML() : panel === 'room' ? roomHTML() : panel === 'lobby' && known() ? lobbyHTML() : hero}</div>
