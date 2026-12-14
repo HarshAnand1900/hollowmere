@@ -1,19 +1,38 @@
 # Hollowmere
 
-**A walkable pixel-art castle where some guests are secretly Hollow, and the secrets live encrypted on Zama's FHEVM.**
+**On a normal blockchain, a traitor game is over in one second: anyone can look up who the traitor is.**<br>
+**Hollowmere is a social-deduction game where the blockchain referees everything without ever seeing the secrets.**
 
-Every guest gets a sealed letter: Keeper or Hollow. By day you walk the castle, do room tasks, read the ledgers and watch who lingers by the red candles. At the Round Table you accuse, defend and chalk a slate. At night the Hollow carry candles to the altar and choose a blade. The contract deals the roles, counts the votes and weighs the blade **under encryption**, then publishes only the verdict, with a KMS proof checked on chain.
+A walkable pixel-art castle. 7 to 12 guests, a few of them secretly Hollow. Roles, votes, night kills and found relics are encrypted on chain with [Zama's FHEVM](https://docs.zama.ai/protocol), live on Sepolia. The contract deals, counts and judges **under encryption**, and publishes only each verdict, with a KMS proof it checks on chain.
 
+**[▶ Play free, no wallet](https://hollowmere-fhe.duckdns.org)** · **[🎬 3-minute demo](https://x.com/harsh1900h/status/2132535377647038489)** · **[✓ Every game, proven](https://hollowmere-fhe.duckdns.org/?proof)** · **[Contract on Sepolia](https://sepolia.etherscan.io/address/0xF22c596cF4D150dcbdc0E211E10031B854A6984E#code)**
 
-**The rules.** Keepers win when every Hollow is banished, or when the castle's task bar fills. The Hollow win when they equal the Keepers. Everything else (relics, the shop, the Séance, the red letter) is a tool for reading or fooling the table, never a way to win.
+Built for the Zama Developer Program, Season 5: Confidential Gaming.
 
-**Why FHE.** Cards and dice can be hidden by a server. A social-deduction game needs the referee to judge the deception without learning who the deceivers are. Here the contract is that referee.
-- **Play:** https://hollowmere-fhe.duckdns.org (no wallet needed; the house pays the gas; also at https://16-179-118-232.sslip.io)
-- **Contract (Sepolia):** [`0xF22c596cF4D150dcbdc0E211E10031B854A6984E`](https://sepolia.etherscan.io/address/0xF22c596cF4D150dcbdc0E211E10031B854A6984E#code), source verified on Etherscan (also on [Blockscout](https://eth-sepolia.blockscout.com/address/0xF22c596cF4D150dcbdc0E211E10031B854A6984E)).
-- **Code:** `chain/contracts/Hollowmere.sol` (the contract), `app/` (the game)
-- **Verify a finished game, no wallet:** [game #37](https://hollowmere-fhe.duckdns.org/?verify=37&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) · [game #45](https://hollowmere-fhe.duckdns.org/?verify=45&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) (on the first contract) · [every game at once](https://hollowmere-fhe.duckdns.org/?proof). The page reads every verdict's proof transaction from Sepolia, asks Zama's KMS to publicly decrypt the roles, and checks each banishment and the winner against them. Same check in a terminal: `cd app && node --experimental-strip-types tools/verify.ts all`. Every Chronicle links its own game's page.
+![Hollowmere landing page: a castle at night](docs/shots/landing.jpg)
 
-## The numbers
+## A game in six pictures
+
+| | |
+|---|---|
+| ![Your sealed letter](docs/shots/letter.jpg) | ![A relic found in a task](docs/shots/relic.jpg) |
+| **1. Your letter.** The contract deals roles with `FHE.randEuint16`, so nobody picks the Hollow, not even the developer. Your tab decrypts your letter with your own key; on chain only your seat may open it. | **2. The day.** Walk four floors and play a room task in each. Every task rolls for a relic on chain: public odds, private result. Fill the castle's bar and the Keepers win. |
+| ![A Hollow stabs unseen](docs/shots/stab.jpg) | ![The castle floods](docs/shots/flood.jpg) |
+| **3. The Hollow strike.** A knife in the dark, a poisoned task station, a flooded castle. Get seen doing it and a witness names you at the table. | **4. Sabotage.** A Hollow opens the sluice and the strongroom floods. Keepers have 45 seconds to reach the Cistern and the Bell Tower, or the castle's bar loses coin. Nobody is told who started it. |
+| ![The Round Table](docs/shots/table.jpg) | ![Ravi is banished](docs/shots/banished.jpg) |
+| **5. The Round Table.** Alibis, accusations, then everyone chalks a name. Each slate is encrypted before it leaves your tab; the contract adds them without reading one. | **6. The verdict.** Only the banished name is decrypted. **Their role stays sealed** until the game ends, so you never know if you got it right. Then night falls. |
+
+![A scream in the dark](docs/shots/night.jpg)
+
+At night the Hollow's target, their candles on the altar and any Ward in a pocket are weighed together under encryption. The chain reveals one thing: who didn't wake up.
+
+## The rules
+
+Keepers win when every Hollow is banished, or when the castle's task bar fills. The Hollow win when they equal the Keepers. Everything else (relics, the shop, the Séance, the red letter) is a tool for reading or fooling the table, never a way to win.
+
+**Why FHE.** Cards and dice can be hidden by a server. A social-deduction game needs the referee to judge the deception without learning who the deceivers are. Here the contract is that referee, and nobody (players, server, developer) can peek.
+
+## Proof: check every claim yourself
 
 | Claim | Number | Check it |
 |---|---|---|
@@ -22,6 +41,13 @@ Every guest gets a sealed letter: Keeper or Hollow. By day you walk the castle, 
 | Neither side is favoured | 10,008 simulated games, 7 to 15 guests: Keepers win 47.9%, the Hollow 52.1%; every table size between 42.7% and 52.4% | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
 | No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 30–40% vs 49.6%, Hollow 7–37% vs 51.0%) | same report |
 | Tests | 38 contract tests (mock FHEVM, HCU budgets, fair deal), 41 engine tests, 4 end to end | see Tests below |
+
+![The proof page: 66 games, 70 verdicts proven, 0 mismatches](docs/shots/proof.jpg)
+
+**The proof page** ([/?proof](https://hollowmere-fhe.duckdns.org/?proof), no wallet) reads every game on every Hollowmere contract straight from Sepolia: each verdict's proof transaction, then Zama's KMS public decryption of the roles, then checks each banishment and the winner against them. A single game: [`?verify=37`](https://hollowmere-fhe.duckdns.org/?verify=37&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) or [`?verify=45`](https://hollowmere-fhe.duckdns.org/?verify=45&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) (both on the first contract); every Chronicle links its own.
+
+- **Contract:** [`0xF22c596cF4D150dcbdc0E211E10031B854A6984E`](https://sepolia.etherscan.io/address/0xF22c596cF4D150dcbdc0E211E10031B854A6984E#code), source verified (also on [Blockscout](https://eth-sepolia.blockscout.com/address/0xF22c596cF4D150dcbdc0E211E10031B854A6984E)). Earlier contracts are listed in `app/public/chain.json` and still verify.
+- **Code:** `chain/contracts/Hollowmere.sol` (the contract), `app/` (the game).
 
 ## Would it break if it were public?
 
@@ -106,6 +132,6 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 - **A room task's score is public** (it sets public relic odds; the result is private). A Hollow who fakes a task sends a perfect or a passing score at random, as a Keeper's falls, so the score doesn't single out the Hollow.
 - Voice is browser-to-browser audio with a public STUN server only; two players behind strict networks may not hear each other.
 
-More: `design/contract-design.md`, `design/zama-integration.md`, `design/decision-log.md`, `GAME_DESIGN.md`.
+More: `design/contract-design.md`, `design/zama-integration.md`, `design/decision-log.md` (every design call, D1–D54), `design/balance.md`.
 
 Optional AI voices for the bots: put your own `GEMINI_API_KEY` in `app/.env.local`. The key stays on the server.
