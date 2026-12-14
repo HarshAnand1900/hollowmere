@@ -229,7 +229,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [voice(loadEnv(mode, process.cwd(), '')), rooms, sealedGames, accounts(loadEnv(mode, process.cwd(), ''))],
   // Zama's mock FHEVM imports the relayer SDK's Node build; the browser gets the web build (same API, WASM instead of fs)
   resolve: { alias: [{ find: /^@zama-fhe\/relayer-sdk\/node$/, replacement: '@zama-fhe/relayer-sdk/web' }] },
-  preview: { allowedHosts: process.env.PUBLIC_HOST ? [process.env.PUBLIC_HOST] : [] }, // the hosted game's own name (set on the VPS)
+  preview: { allowedHosts: (process.env.PUBLIC_HOST ?? '').split(',').map(h => h.trim()).filter(Boolean) }, // the hosted game's own names, comma-separated (set on the VPS)
   build: { target: 'es2022' }, // top-level await in the FHE WASM loaders
   worker: { format: 'es' }, // the proof worker (src/chain/encrypt.worker.ts) imports the SDK lazily: needs a module worker
 }))
