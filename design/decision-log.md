@@ -273,3 +273,17 @@ The plan was to move the bots' decisions to the server. Reading the code showed 
 candles, hatches, bars, talk) runs in the tab and needs their roles, so moving only their votes would hide nothing.
 Done now: the runner no longer sends the Hollow bots' partner lists (unused), and a test checks it. The remaining limit
 is written in the README. The full fix is a server-run castle or sealed multiplayer.
+
+**D53. Proof numbers, and the vigil goes.**
+- **Balance:** `app/tools/balance.ts` plays thousands of games with every seat run by the bots' minds, then plays one seat with fixed strategies (random slate, never chalk, follow the loudest accusation, kill your loudest accuser). Adding one Hollow swings a table from about 90% Keepers to about 35%, too coarse to tune with. So the Hollow count stays and two levers are set per table size: the candles the altar needs, and the task bar (`fare`). Result in `design/balance.md`: 10,008 games, Keepers 47.9%, each size 42.7–52.4%, and every fixed strategy does worse than playing well. Strategies that read the bots' hidden suspicion were dropped: that is cheating, not a strategy.
+- **Fair deal:** `chain/test/FairDeal.ts` deals many games on the mock and runs a chi-square test on how often each seat is Hollow (60 deals in the suite, 5,000 for the published number).
+- **`/?proof`:** every game on the contract checked on one page (and `tools/verify.ts all`). Earlier contracts stay listed: `deploy.ts` keeps them in `chain.json` under `earlier`, and `?verify=ID&c=ADDRESS` checks a game on one.
+- **Vigil removed from the contract.** The game has had no door guarding since the night choices moved to the castle, so the `vigil` input was always NONE. It cost an encrypted input and an `FHE.or`/`FHE.eq` per seat each night. `submitNight` now takes a blade and a letter; `NightResolved`'s last field is renamed `held` (a Ward or a bought shield turned the blade). The event's signature is unchanged, so old games still verify.
+- **Not done:** moving the bots' minds to the server (D52: it needs a server-run castle), and a pre-made pool of funded seats. Seat setup is about one block, the parallel funding already covers it, and idle wallets would hold gas.
+
+**D54. A second review: what changed and what didn't.**
+- **Kept:** the task bar as a second Keeper win. It decides about 1% of games at 7–9 and 12 guests. At 10 guests no Hollow count or candle need balances the table without it (3 Hollow: about 40% Keepers; 2 Hollow: 61% or more), so it stays and the README says plainly that it is the one ending the castle decides off chain.
+- **Kept:** the relics, shop, Séance and red letter. They are tools, not win routes, and each runs on chain. The README now opens with the rules in two sentences, and the demo shows one round.
+- **Fixed:** a room task's score is public (public odds), and a Hollow faking a task always sent a perfect 3 while a Keeper who retried sent 2. A fake now sends 2 or 3 at random. Bot scores were already role-blind.
+- **Not done:** encrypting the score (every bot search would need its own input proof on the server, about 30 a day, for odds that are public by design); fixed game settings on chain (each table's settings are public in `createGame`, and the verify page shows them); a new evidence feature (the botch count, Lantern, Séance and ledgers already give private, partial evidence).
+- **Marked as history:** `GAME_DESIGN.md`, `design/mechanics-v2.md`, `design/map-v3.md`.

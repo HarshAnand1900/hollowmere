@@ -279,7 +279,8 @@ export class Game {
   name(id: number) { return this.players[id].isYou ? 'you' : this.players[id].name }
   /** Candles a kill needs, any night including the first. Six spawn a day; tuned per table size by tools/sim.ts
    *  (Keepers win about 45-55%; a night-one kill in 3-74% of games, likelier at tables with fewer Hollow). */
-  get candleNeed() { return Math.max(1, [0, 0, 0, 0, 2, 1, 6, 5, 4, 3, 6, 4, 3, 6, 5, 3][this.seats] - (this.log?.twist === 'double' && !this.sealed ? 1 : 0)) } // the contract's need is fixed at the deal
+  /** Candles before the Hollow may strike at night, by table size: tuned with the balance sim (tools/balance.ts) to keep each size near even. */
+  get candleNeed() { return Math.max(1, [0, 0, 0, 0, 2, 1, 6, 6, 4, 2, 7, 5, 3, 8, 6, 4][this.seats] - (this.log?.twist === 'double' && !this.sealed ? 1 : 0)) } // the contract's need is fixed at the deal
   /** Candles on the altar: today's taken ones plus any left from a night when no ritual kill used them. */
   get lit() { return this.carry + this.log.candles.filter(c => c.state === 'taken' && c.held === undefined).length }
   get held() { return this.log?.candles.filter(c => c.held === this.seat).length ?? 0 }
@@ -1843,7 +1844,7 @@ export class Game {
   /** Sealed games: each living seat's night on chain. The Hollow chalk a name (yours from `victim`); a Keeper may sit
    *  up; everyone else sends nothing-shaped moves, so the transactions look alike. */
   nightMoves(victim?: number, recruit?: number) {
-    const out: Record<number, { blade: number | null; vigil: number | null; spare?: boolean; letter?: number }> = Object.fromEntries(this.chainAlive.map(p => [p.id, { blade: null, vigil: null }]))
+    const out: Record<number, { blade: number | null; spare?: boolean; letter?: number }> = Object.fromEntries(this.chainAlive.map(p => [p.id, { blade: null }]))
     const st = this.strike?.day === this.day ? this.strike : null
     if (st) { for (const p of this.alive) if (p.traitor) out[p.id] = { ...out[p.id], blade: st.victim, spare: true } } // the day's strike: every Hollow names it, flagged
     else if (this.ritualReady) {
@@ -1858,7 +1859,7 @@ export class Game {
     const want = recruit ?? (this.canRecruit && !this.humans.some(h => this.players[h].alive && this.players[h].traitor) ? this.planNight().recruit : undefined) // the bots' plan, or your letter
     const lt = want !== undefined && this.canRecruit && !this.players[want].traitor && this.players[want].alive ? want : null
     if (lt !== null) for (const p of this.alive) if (p.traitor && out[p.id]) (out[p.id] as { letter?: number }).letter = lt
-    return out // nobody guards doors: the vigil the contract still accepts is always NONE
+    return out
   }
 
   /** At nightfall the Hollow bots decide whether to recruit, and whom: the Keeper the table trusts most. */
@@ -2035,7 +2036,7 @@ export class Game {
   /** The Ferry's fare: a Hoard this big buys the Keepers' passage off the island. */
   get missionIndex() { return (this.day - 1 + this.missionShift) % MISSIONS.length }
   missionShift = 0 // set at start: every game begins the rota somewhere new
-  get fare() { return this.seats * 40 }
+  get fare() { return this.seats * ({ 10: 28, 11: 35, 13: 30, 15: 36 }[this.seats] ?? 40) } // balance sim (tools/balance.ts): the table sizes where a Hollow joins need a lighter bar
   /** The shared task bar, as everyone sees it. Full: the Keepers win. */
   get barPct() { return Math.min(100, Math.round(100 * (this.hoard + (this.log?.mission ? 0 : this.log?.barGain ?? 0)) / this.fare)) }
   /** The fare is paid the moment the Hoard reaches it: the Keepers sail before any vote could hand the Hollow parity. */

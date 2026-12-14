@@ -4,10 +4,24 @@
 
 Every guest gets a sealed letter: Keeper or Hollow. By day you walk the castle, do room tasks, read the ledgers and watch who lingers by the red candles. At the Round Table you accuse, defend and chalk a slate. At night the Hollow carry candles to the altar and choose a blade. The contract deals the roles, counts the votes and weighs the blade **under encryption**, then publishes only the verdict, with a KMS proof checked on chain.
 
+
+**The rules.** Keepers win when every Hollow is banished, or when the castle's task bar fills. The Hollow win when they equal the Keepers. Everything else (relics, the shop, the Séance, the red letter) is a tool for reading or fooling the table, never a way to win.
+
+**Why FHE.** Cards and dice can be hidden by a server. A social-deduction game needs the referee to judge the deception without learning who the deceivers are. Here the contract is that referee.
 - **Play:** https://hollowmere-fhe.duckdns.org (no wallet needed; the house pays the gas; also at https://16-179-118-232.sslip.io)
-- **Contract (Sepolia):** [`0xF169C618A5F511363B1c6e49890EA02EAe6D36f3`](https://sepolia.etherscan.io/address/0xF169C618A5F511363B1c6e49890EA02EAe6D36f3#code), source verified on Etherscan (also on [Blockscout](https://eth-sepolia.blockscout.com/address/0xF169C618A5F511363B1c6e49890EA02EAe6D36f3)).
+- **Contract (Sepolia):** [`0xF22c596cF4D150dcbdc0E211E10031B854A6984E`](https://sepolia.etherscan.io/address/0xF22c596cF4D150dcbdc0E211E10031B854A6984E#code), source verified on Etherscan (also on [Blockscout](https://eth-sepolia.blockscout.com/address/0xF22c596cF4D150dcbdc0E211E10031B854A6984E)).
 - **Code:** `chain/contracts/Hollowmere.sol` (the contract), `app/` (the game)
-- **Verify a finished game, no wallet:** [game #37](https://hollowmere-fhe.duckdns.org/?verify=37) · [game #45](https://hollowmere-fhe.duckdns.org/?verify=45). The page reads every verdict's proof transaction from Sepolia, asks Zama's KMS to publicly decrypt the roles, and checks each banishment and the winner against them. Same check in a terminal: `cd app && node --experimental-strip-types tools/verify.ts 45`. Every Chronicle links its own game's page.
+- **Verify a finished game, no wallet:** [game #37](https://hollowmere-fhe.duckdns.org/?verify=37&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) · [game #45](https://hollowmere-fhe.duckdns.org/?verify=45&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) (on the first contract) · [every game at once](https://hollowmere-fhe.duckdns.org/?proof). The page reads every verdict's proof transaction from Sepolia, asks Zama's KMS to publicly decrypt the roles, and checks each banishment and the winner against them. Same check in a terminal: `cd app && node --experimental-strip-types tools/verify.ts all`. Every Chronicle links its own game's page.
+
+## The numbers
+
+| Claim | Number | Check it |
+|---|---|---|
+| Every game on the contract matches its proofs | [all games, one page](https://hollowmere-fhe.duckdns.org/?proof): each verdict's KMS proof, each ended game replayed against its decrypted roles | `cd app && node --experimental-strip-types tools/verify.ts all` |
+| The deal is fair | Encrypted deals on the FHE mock: every one has exactly k Hollow, and each of 9 seats comes up Hollow about 2/9 of the time (a chi-square test over the seat counts; the suite runs 60 deals, the long run 5,000) | `cd chain && DEALS=5000 npx hardhat test test/FairDeal.ts` |
+| Neither side is favoured | 10,008 simulated games, 7 to 15 guests: Keepers win 47.9%, the Hollow 52.1%; every table size between 42.7% and 52.4% | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
+| No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 30–40% vs 49.6%, Hollow 7–37% vs 51.0%) | same report |
+| Tests | 38 contract tests (mock FHEVM, HCU budgets, fair deal), 41 engine tests, 4 end to end | see Tests below |
 
 ## Would it break if it were public?
 
@@ -41,7 +55,7 @@ With a friend: *Host a table* gives a four-letter code. Each person's own wallet
 | Your role (`hollow`) | `ebool`, dealt with `FHE.randEuint16` | That seat only | Publicly, at game end |
 | Hollow partners (`mates`) | `euint16` bitmask; a Keeper's is 0, so the handle says nothing | That seat only | Never |
 | Slates (`tally`) | `euint8` per seat, added homomorphically | Nobody | Only the banished seat is published; **their role stays sealed** until the game ends |
-| Blade (`chalk`; the `guarded` vigil input is kept but always empty: the game has no door guarding) | `euint8` / `ebool` | Nobody | Only "who died" or "a Ward held" |
+| Blade (`chalk`) | `euint8` | Nobody | Only "who died" or "a Ward held" |
 | Candles on the altar (`altar`) | `euint8` | Nobody | Only whether the blade can fall |
 | Relic found (`relic`, `found`) | `euint8`, rolled with `FHE.randEuint8` against public odds | The finder only | Never |
 | Red letter (`lettered`, `join`, `letterOk`) | `ebool`; even whether the letter is open is encrypted, since banished roles are | The lettered seat | Never; only its effect |
@@ -76,8 +90,8 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 
 | Suite | Count | Command |
 |---|---|---|
-| Contract on the mock FHEVM, including HCU budgets | 34 | `cd chain && npx hardhat test` |
-| Game engine and castle world | 32 | `cd app && npm test` |
+| Contract on the mock FHEVM, including HCU budgets and a fair-deal check | 38 | `cd chain && npx hardhat test` |
+| Game engine and castle world, including table balance | 41 | `cd app && npm test` |
 | End to end against a running chain | 4 | `cd app && npm run test:chain` (needs `npm run chain` and `npm run dev`) |
 
 ## Honest limits
@@ -88,6 +102,8 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 - **The Ward and Lantern relics act on chain.** The Vote Seal and Silver are drawn privately on chain, but the game applies their effects.
 - **Friends games still wait at night** while the chain weighs it: the host's tab can't know a friend's encrypted night move (a Hollow friend's mark, a red-letter answer) in advance, so only solo nights are instant.
 - **Instant nights need to know which bots hold a Ward.** The server runs the bots' wallets, reads that at dawn and tells the castle. The contract still decides the night, and the castle's result is checked against it.
+- **A full task bar ends the game in the castle, not on chain.** Task scores come from the browser, so the contract can't verify the bar. Its winner covers banishment and parity, the endings that decide almost every game: in the 10,000-game balance run the bar decided about 1% of games at 7–9 and 12 guests, 10% at 11 and about a third at 10, where it keeps the table even (`design/balance.md`).
+- **A room task's score is public** (it sets public relic odds; the result is private). A Hollow who fakes a task sends a perfect or a passing score at random, as a Keeper's falls, so the score doesn't single out the Hollow.
 - Voice is browser-to-browser audio with a public STUN server only; two players behind strict networks may not hear each other.
 
 More: `design/contract-design.md`, `design/zama-integration.md`, `design/decision-log.md`, `GAME_DESIGN.md`.

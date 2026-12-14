@@ -94,7 +94,7 @@ export async function joinSealed(id: string, contract: string, chainOf: number[]
 }
 /** A friend's own slate and night move go on chain from their own tab; the host's runner closes the phase when all are in. */
 export const myDay = (s: Sealed, m: DayMove) => s.seat.sendDay({ ...m, slate: slot(s, m.slate) })
-const nightFix = (s: Sealed, m: NightMove) => ({ blade: spareSlot(s, m), vigil: slot(s, m.vigil), letter: slot(s, m.letter) })
+const nightFix = (s: Sealed, m: NightMove) => ({ blade: spareSlot(s, m), letter: slot(s, m.letter) })
 const spareSlot = (s: Sealed, m: NightMove) => { const b = slot(s, m.blade); return b !== null && m.spare ? b + SPARE : b }
 export const myNight = (s: Sealed, m: NightMove) => s.seat.sendNight(nightFix(s, m))
 

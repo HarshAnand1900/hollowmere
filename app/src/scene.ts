@@ -462,7 +462,7 @@ export class Scene {
     this.snapCam()
   }
 
-  /** The Traitors creep from their beds to the Turret. */
+  /** The Hollow creep from their beds to the Turret. */
   /** Hollow partners climb to the altar; once you are in the Turret, the late ones are already there. */
   toAltar(ids: number[], now = false) {
     const r = ROOM.turret, spot = [[4, 2], [2, 2], [6, 2], [1, 4]] // behind the altar, facing whoever climbs the stair

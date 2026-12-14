@@ -1,3 +1,5 @@
+> **History, not the current rules.** This is an early design note, kept for the record. The game as built: the README (rules, FHE map, honest limits) and `design/decision-log.md`.
+
 # HOLLOWMERE — Game Design Doc (v0.1, 2026-12-06)
 
 > Working title. Original setting and names on purpose: we build *in the hidden-traitor genre*,

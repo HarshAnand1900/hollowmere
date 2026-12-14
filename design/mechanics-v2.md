@@ -1,3 +1,5 @@
+> **History, not the current rules.** This is an early design note, kept for the record. The game as built: the README (rules, FHE map, honest limits) and `design/decision-log.md`.
+
 # Hollowmere: mechanics v2 (proposal)
 
 Status: proposal to discuss. Nothing here is built yet. Items marked **Pick** need your call.

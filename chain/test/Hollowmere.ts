@@ -92,7 +92,7 @@ describe("Hollowmere (FHE)", function () {
       await t.day({ [hollow[0]]: { candles: 3 } });
       const r = await t.night({ [hollow[0]]: { blade: keepers[0] }, [hollow[1]]: { blade: keepers[1] } });
       expect(r.victim).to.equal(NONE);
-      expect(r.held, "nothing was coming, so no vigil held").to.equal(false);
+      expect(r.held, "nothing was coming, so nothing held").to.equal(false);
     });
 
     it("more blank slates than any name banishes nobody", async () => {
@@ -137,28 +137,20 @@ describe("Hollowmere (FHE)", function () {
       expect((await t.night({ [hollow[0]]: { blade: keepers[0] } })).victim).to.equal(NONE);
     });
 
-    it("a Keeper's vigil over the victim stops the blade, and says so", async () => {
+    it("the ritual refuses a partner", async () => {
       const t = await Table.open(9, 2, 2);
       const { hollow, keepers } = await rolesOf(t);
       await toNight(t, 2, hollow);
-      const out = await t.night({ [hollow[0]]: { blade: keepers[0] }, [keepers[1]]: { vigil: keepers[0] } });
-      expect(out).to.deep.equal({ victim: NONE, held: true });
+      const out = await t.night({ [hollow[0]]: { blade: hollow[1] }, [hollow[1]]: { blade: keepers[0] } });
+      expect(out.victim).to.equal(keepers[0]); // the partner chalk added nothing
     });
 
-    it("a Hollow's vigil counts for nothing, and the ritual refuses a partner", async () => {
-      const t = await Table.open(9, 2, 2);
-      const { hollow, keepers } = await rolesOf(t);
-      await toNight(t, 2, hollow);
-      const out = await t.night({ [hollow[0]]: { blade: hollow[1], vigil: keepers[0] }, [hollow[1]]: { blade: keepers[0], vigil: keepers[0] } });
-      expect(out.victim).to.equal(keepers[0]); // the partner chalk added nothing; the Hollow "vigil" didn't block
-    });
-
-    it("the dagger or the poison (SPARE + seat) kills without candles, past a vigil and a Ward, twice a game at most", async () => {
+    it("the dagger or the poison (SPARE + seat) kills without candles, past a Ward or shield, twice a game at most", async () => {
       const t = await Table.open(9, 2, 2);
       const { hollow, keepers } = await rolesOf(t);
       const SPARE = Number(await t.c.SPARE());
       await t.day({ [hollow[0]]: { earned: 40, order: 4 }, [hollow[1]]: { earned: 30, order: 8 } }); // a dagger and a poison; no candles at all
-      let out = await t.night({ [hollow[0]]: { blade: SPARE + keepers[0] }, [keepers[1]]: { vigil: keepers[0] } });
+      let out = await t.night({ [hollow[0]]: { blade: SPARE + keepers[0] } });
       expect(out).to.deep.equal({ victim: keepers[0], held: false });
       await t.day();
       expect((await t.night({ [hollow[1]]: { blade: SPARE + keepers[1] } })).victim).to.equal(keepers[1]);
@@ -230,14 +222,14 @@ describe("Hollowmere (FHE)", function () {
           const day: Record<number, DayMove> = {};
           for (const h of hollow) if (alive[h]) day[h] = { candles: rnd(3) }; // sometimes short of the 2 candles
           await t.day(day);
-          const moves: Record<number, NightMove> = {}, blade: (number | null)[] = [], vigil: (number | null)[] = [];
+          const moves: Record<number, NightMove> = {}, blade: (number | null)[] = [];
           for (let i = 0; i < 9; i++) {
-            const pick = isH[i] && rnd(3) ? live.find((k) => !isH[k])! : live[rnd(live.length)], b = rnd(4) ? pick : null, v = rnd(3) ? null : live[rnd(live.length)]; // Hollow mostly agree on one Keeper
-            blade.push(alive[i] ? b : null); vigil.push(alive[i] ? v : null);
-            if (alive[i]) moves[i] = { ...(b === null ? {} : { blade: b }), ...(v === null ? {} : { vigil: v }) };
+            const pick = isH[i] && rnd(3) ? live.find((k) => !isH[k])! : live[rnd(live.length)], b = rnd(4) ? pick : null; // Hollow mostly agree on one Keeper
+            blade.push(alive[i] ? b : null);
+            if (alive[i]) moves[i] = b === null ? {} : { blade: b };
           }
           const altar = hollow.filter((h) => alive[h]).reduce((a, h) => a + Math.min(day[h]?.candles ?? 0, 3), 0);
-          const want = nightVerdict({ alive, hollow: isH, blade, vigil, altar, need: 2, ward: alive.map(() => false) });
+          const want = nightVerdict({ alive, hollow: isH, blade, altar, need: 2, ward: alive.map(() => false) });
           const got = await t.night(moves);
           expect({ victim: got.victim === NONE ? null : got.victim, held: got.held }).to.deep.equal({ victim: want.victim, held: want.held });
           seen[want.victim !== null ? "death" : want.held ? "held" : "quiet"]++;
@@ -308,7 +300,7 @@ describe("Hollowmere (FHE)", function () {
       expect(warded, "no Keeper found a Ward in 6 days").to.be.at.least(0);
       await t.day(Object.fromEntries(hollow.map((h) => [h, { candles: 1 }])));
       const out = await t.night(Object.fromEntries(hollow.map((h) => [h, { blade: warded }])));
-      expect(out).to.deep.equal({ victim: NONE, held: true }); // the table can't tell a Ward from a vigil
+      expect(out).to.deep.equal({ victim: NONE, held: true }); // the table can't tell a Ward from a shield
       expect(await t.relic(warded)).to.equal(0);
       await t.day(Object.fromEntries(hollow.map((h) => [h, { candles: 1 }])));
       expect((await t.night(Object.fromEntries(hollow.map((h) => [h, { blade: warded }])))).victim).to.equal(warded);

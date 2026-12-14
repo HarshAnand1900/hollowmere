@@ -10,7 +10,7 @@ export type ChainInfo = {
   fhevm: { gatewayChainId: number; ACLAddress: string; KMSVerifierAddress: string; InputVerifierAddress: string } | null
 }
 export type DayMove = { botch?: boolean; candles?: number; slate?: number | null; join?: boolean; earned?: number; order?: number } // earned: today's coins; order: items to buy | used up << 4
-export type NightMove = { blade?: number | null; vigil?: number | null; letter?: number | null; spare?: boolean } // spare: the blade is a kill without candles (sent as SPARE + seat)
+export type NightMove = { blade?: number | null; letter?: number | null; spare?: boolean } // spare: the blade is a kill without candles (sent as SPARE + seat)
 export type DayResult = { banished: number | null; botches: number; over: Winner; tx?: string } // tx: the proof's transaction
 export type NightResult = { victim: number | null; held: boolean; over: Winner; tx?: string }
 export type Winner = 'none' | 'keepers' | 'hollow'
@@ -41,7 +41,7 @@ export type Op = ['b', boolean] | ['8', number] | ['16', number]
 export type Encrypted = { handles: Uint8Array[]; inputProof: Uint8Array }
 const dayOps = (m: DayMove): Op[] => [['b', !!m.botch], ['8', Math.max(0, Math.min(255, m.candles ?? 0))], ['8', m.slate ?? NONE], ['b', !!m.join],
   ['16', Math.max(0, Math.min(65535, m.earned ?? 0))], ['8', (m.order ?? 0) & 255]]
-const nightOps = (m: NightMove): Op[] => [['8', m.blade ?? NONE], ['8', m.vigil ?? NONE], ['8', m.letter ?? NONE]]
+const nightOps = (m: NightMove): Op[] => [['8', m.blade ?? NONE], ['8', m.letter ?? NONE]]
 
 /** Build an input and its proof (the slow part: ~20 s of CPU on Sepolia, almost nothing on the local mock). */
 export function encryptWith(fhe: Fhe, contract: string, user: string, ops: Op[]): Promise<Encrypted> {
@@ -173,7 +173,7 @@ export class Seat {
   }
   async sendNight(m: NightMove = {}) {
     const e = await this.encrypt(nightOps(m))
-    await this.padded('submitNight', [this.id, e.handles[0], e.handles[1], e.handles[2], e.inputProof])
+    await this.padded('submitNight', [this.id, e.handles[0], e.handles[1], e.inputProof])
   }
   /** Your own move, with gas to spare: the bots' moves land in the same blocks and make it cost more than the estimate.
    *  If it still fails (and isn't already on chain), it goes once more with the same encrypted input. */
@@ -195,7 +195,7 @@ export class Seat {
   async sendNightFor(moves: [number, NightMove][], after?: Promise<unknown>) {
     const e = await this.encrypt(moves.flatMap(([, m]) => nightOps(m))), h = e.handles
     await after // this wallet's own earlier transaction (its relic roll) must take its nonce first
-    return this.burst('submitNightFor', moves.map(([seat], k) => [this.id, seat, h[3 * k], h[3 * k + 1], h[3 * k + 2], e.inputProof]))
+    return this.burst('submitNightFor', moves.map(([seat], k) => [this.id, seat, h[2 * k], h[2 * k + 1], e.inputProof]))
   }
   /** Sends one transaction per seat in nonce order (a node may refuse a gap) without waiting for each to be mined.
    *  Every seat's move costs the same gas, so it is estimated once. `next` is this wallet's next nonce, for a close
@@ -224,7 +224,7 @@ export class Seat {
     await (await this.c.closeNight(this.id, nonce === undefined ? {} : { nonce, gasLimit: 12_000_000n })).wait(); note?.('count')
     const rc = await this.resolve('resolveNight', note), ev = this.parse(rc, 'NightResolved')
     const v = Number(ev.victim)
-    return { victim: v === NONE ? null : v, held: ev.vigilHeld, over: (await this.state()).winner, tx: rc.hash }
+    return { victim: v === NONE ? null : v, held: ev.held, over: (await this.state()).winner, tx: rc.hash }
   }
   private async resolve(fn: 'resolveDay' | 'resolveNight', note?: (stage: Stage) => void) {
     const handles: string[] = [...await this.c.pendingHandles(this.id)]

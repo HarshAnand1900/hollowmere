@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { ethers, fhevm, network } from "hardhat";
 
 /** Deploys Hollowmere and writes everything a client needs (contract + Zama FHEVM addresses) to app/public/chain.json. */
@@ -14,8 +14,12 @@ async function main() {
     hollowmere: await c.getAddress(),
     fhevm: meta,
     deployedAt: new Date().toISOString(),
+    earlier: [] as { hollowmere: string; deployedAt: string }[], // older contracts on this network: their games stay checkable (?verify=ID&c=ADDRESS, ?proof)
   };
-  writeFileSync(`${__dirname}/../../app/public/chain.json`, JSON.stringify(out, null, 2));
+  const file = `${__dirname}/../../app/public/chain.json`, was = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+  if (was?.chainId === out.chainId && was.hollowmere && was.hollowmere !== out.hollowmere)
+    out.earlier = [{ hollowmere: was.hollowmere, deployedAt: was.deployedAt }, ...(was.earlier ?? [])];
+  writeFileSync(file, JSON.stringify(out, null, 2));
   const art = await import("../artifacts/contracts/Hollowmere.sol/Hollowmere.json");
   writeFileSync(`${__dirname}/../../app/src/chain/Hollowmere.abi.json`, JSON.stringify(art.abi));
   console.log("Hollowmere deployed:", out.hollowmere, "on", network.name);

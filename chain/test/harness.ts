@@ -5,7 +5,7 @@ import { Hollowmere, Hollowmere__factory } from "../types";
 
 export const NONE = 255;
 export type DayMove = { botch?: boolean; candles?: number; slate?: number; join?: boolean; earned?: number; order?: number };
-export type NightMove = { blade?: number; vigil?: number; letter?: number };
+export type NightMove = { blade?: number; letter?: number };
 
 /** One game table: each seat acts from its own wallet, exactly as the browser and the bot runner do. */
 export class Table {
@@ -82,11 +82,11 @@ export class Table {
   }
   async sendNightBatch(idx: number[], moves: Record<number, NightMove>) {
     const inp = fhevm.createEncryptedInput(this.addr, this.op.address);
-    for (const i of idx) inp.add8(moves[i]?.blade ?? NONE).add8(moves[i]?.vigil ?? NONE).add8(moves[i]?.letter ?? NONE);
+    for (const i of idx) inp.add8(moves[i]?.blade ?? NONE).add8(moves[i]?.letter ?? NONE);
     const e = await inp.encrypt();
     for (const [k, i] of idx.entries()) {
-      const h = e.handles.slice(3 * k, 3 * k + 3);
-      this.track("submitNightFor", await (await this.c.connect(this.op).submitNightFor(this.id, i, h[0], h[1], h[2], e.inputProof)).wait());
+      const h = e.handles.slice(2 * k, 2 * k + 2);
+      this.track("submitNightFor", await (await this.c.connect(this.op).submitNightFor(this.id, i, h[0], h[1], e.inputProof)).wait());
     }
   }
 
@@ -131,10 +131,9 @@ export class Table {
     const e = await fhevm
       .createEncryptedInput(this.addr, this.seats[i].address)
       .add8(m.blade ?? NONE)
-      .add8(m.vigil ?? NONE)
       .add8(m.letter ?? NONE)
       .encrypt();
-    const tx = await this.c.connect(this.seats[i]).submitNight(this.id, e.handles[0], e.handles[1], e.handles[2], e.inputProof);
+    const tx = await this.c.connect(this.seats[i]).submitNight(this.id, e.handles[0], e.handles[1], e.inputProof);
     this.track("submitNight", await tx.wait());
   }
 
@@ -161,7 +160,7 @@ export class Table {
     const r = await this.decryptPending();
     const rc = await (await this.c.connect(this.outsider).resolveNight(this.id, r.abiEncodedClearValues, r.decryptionProof)).wait();
     const ev = this.event(rc, "NightResolved");
-    return { victim: Number(ev.victim), held: ev.vigilHeld as boolean };
+    return { victim: Number(ev.victim), held: ev.held as boolean };
   }
   async decryptPending() {
     return fhevm.publicDecrypt([...(await this.c.pendingHandles(this.id))]);

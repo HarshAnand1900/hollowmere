@@ -1,3 +1,5 @@
+> **History, not the current rules.** This is an early design note, kept for the record. The game as built: the README (rules, FHE map, honest limits) and `design/decision-log.md`.
+
 # Hollowmere map v3: audit and redesign
 
 ## 1. Audit (measured from `world.ts`, before v3)

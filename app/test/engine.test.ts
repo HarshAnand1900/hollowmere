@@ -98,22 +98,22 @@ test('recruiting: once, only after a Hollow is banished, never handing over the 
   assert.ok(joined > 0 && offered > 0, `recruiting happened (${joined} joined)`)
 })
 
-test('balance: Keepers win 40-60% (±5) at every table size', () => {
+test('balance: with every seat played by the bots’ minds, Keepers win 40-60% at every table size', () => {
   for (const seats of [7, 8, 9, 10, 11, 12, 13, 14, 15]) {
     let keep = 0; const N = 600
     for (let seed = 1; seed <= N; seed++) {
-      const g = new Game(seed * 7919 + seats, { seats, chapter: 1 }); g.start()
+      const g = new Game(seed * 7919 + seats, { seats, chapter: 1 }); g.start(); g.humans = [] // your seat joins the bots: no weak link
       for (let i = 0; i < 300 && !g.winner; i++) {
         if (g.phase === 'letter' || g.phase === 'breakfast') g.beginDay()
         else if (g.phase === 'mission') g.mission(1 + Math.floor(g.rand() * 3))
         else if (g.phase === 'explore') g.toTable()
-        else if (g.phase === 'table') g.vote(g.rand() < 0.2 ? null : g.pick(g.bots).id)
-        else if (g.phase === 'night') g.night(g.needsYourKill() ? g.pick(g.alive.filter(p => !p.traitor)).id : undefined)
+        else if (g.phase === 'table') g.vote(null)
+        else if (g.phase === 'night') g.night(undefined)
       }
       if (g.winner === 'keepers') keep++
     }
     const pct = keep / N * 100
-    assert.ok(pct >= 35 && pct <= 65, `${seats} guests: Keepers win ${pct.toFixed(1)}%`)
+    assert.ok(pct >= 40 && pct <= 60, `${seats} guests: Keepers win ${pct.toFixed(1)}%`) // tools/balance.ts tunes candles and the bar for this
   }
 })
 
