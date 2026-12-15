@@ -21,7 +21,7 @@ function voice(env: Record<string, string>): Plugin {
   const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max ? v : null
   const isLimit = (e: unknown) => e === 429 || e instanceof Anthropic.RateLimitError
   // the free tier allows only a few calls a minute: single reworded lines may use 6 of them, the table's minds always go
-  const recent: number[] = [], spare = () => { while (recent.length && recent[0] < Date.now() - 60_000) recent.shift(); return recent.length < 6 }
+  const recent: number[] = [], spare = () => { while (recent.length && recent[0] < Date.now() - 60_000) recent.shift(); return recent.length < (llm ? 40 : 6) } // Claude (paid, Haiku) can reword most lines; Gemini's free tier only a few a minute
   const minds: number[] = [] // a table asks about 4 minds a day; 20 a minute covers a few tables and stops a script draining the key
   const mindRoom = () => { while (minds.length && minds[0] < Date.now() - 60_000) minds.shift(); return minds.length < 20 && !!minds.push(Date.now()) }
 
