@@ -51,15 +51,20 @@ export async function verifyGame(info: ChainInfo & { deployedAt?: string }, id: 
 
 /** Every game on the contract, each checked like ?verify= does. Roles are decrypted (KMS) only for ended games. */
 export async function verifyAll(info: ChainInfo & { deployedAt?: string }, note: (s: string) => void = () => {}) {
-  const { p, c, games } = await readEvents(info, null, note), out: Report[] = []
-  for (const [id, ev] of [...games].sort((a, b) => a[0] - b[0])) {
-    note(`Checking game #${id} (${out.length + 1} of ${games.size})…`)
-    try { out.push(await checkGame(info, p, c, id, ev, () => {})) } catch (e) { out.push({ id, n: 0, hollowCount: 0, verdicts: [], winner: null, roles: null, checks: [{ ok: false, text: `Could not check: ${String((e as Error).message ?? e).slice(0, 120)}` }] }) }
-  }
+  const { p, c, games } = await readEvents(info, null, note), list = [...games].sort((a, b) => a[0] - b[0]), out: Report[] = []
+  let next = 0, done = 0
+  // six games at a time: each ended game waits seconds on the KMS, and one after another took minutes
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < list.length) {
+      const k = next++, [id, ev] = list[k]
+      try { out[k] = await checkGame(info, p, c, id, ev, () => {}) } catch (e) { out[k] = { id, n: 0, hollowCount: 0, verdicts: [], winner: null, roles: null, checks: [{ ok: false, text: `Could not check: ${String((e as Error).message ?? e).slice(0, 120)}` }] } }
+      note(`Checked game #${id} (${++done} of ${list.length})`)
+    }
+  }))
   return out
 }
 
-let kms: Awaited<ReturnType<typeof fheFor>> | null = null
+let kms: ReturnType<typeof fheFor> | null = null // one KMS client, shared by the games checked at once
 async function checkGame(info: ChainInfo, p: ethers.JsonRpcProvider, c: ethers.Contract, id: number, ev: Ev[], note: (s: string) => void): Promise<Report> {
   const made = ev.find(x => x.e.name === 'GameCreated')
   if (!made) throw new Error(`No game #${id} on this contract.`)
@@ -78,8 +83,7 @@ async function checkGame(info: ChainInfo, p: ethers.JsonRpcProvider, c: ethers.C
   if (!winner) checks.push({ ok: null, text: 'The contract has not ended this game (it is still running, or the castle’s bar won it off chain), so the roles stay sealed. Nobody, not even the host, can read them.' })
   else {
     note('Asking Zama’s KMS to decrypt the roles (public decryption, no wallet)…')
-    const fhe = kms ??= await fheFor(info, p), hs: string[] = []
-    for (let i = 0; i < n; i++) hs.push(await c.roleHandle(id, i))
+    const fhe = await (kms ??= fheFor(info, p).catch(e => { kms = null; throw e })), hs: string[] = await Promise.all(Array.from({ length: n }, (_, i) => c.roleHandle(id, i)))
     const r = await fhe.publicDecrypt(hs)
     roles = ethers.AbiCoder.defaultAbiCoder().decode(hs.map(() => 'bool'), r.abiEncodedClearValues).map(Boolean)
     checks.push(...checkRoles(roles, hollowCount, verdicts, winner))
@@ -119,12 +123,12 @@ const loading = (main: HTMLElement) => {
     <div class="vprog"><i></i></div><ul class="vlog"></ul></div>`)
   const t0 = Date.now(), tick = setInterval(() => { const e = main.querySelector('.vtime'); if (!e) return clearInterval(tick); e.textContent = `${Math.round((Date.now() - t0) / 1000)}s` }, 1000)
   let last = '', top = 0
-  return (s: string, part = 0, parts = 1) => {
+  return (s: string, done?: number) => {
     const flat = (x: string) => x.replace(/\d+/g, '#')
     if (last && (flat(last) !== flat(s) || / of \d+/.test(last))) { const ul = main.querySelector('.vlog')
       ul?.insertAdjacentHTML('afterbegin', `<li>✓ ${last.replace(/…$/, '').replace(/^Checking/, 'Checked')}</li>`); while (ul && ul.children.length > 5) ul.lastElementChild!.remove() }
     last = s
-    const pct = top = Math.max(top, Math.round(100 * (part + frac(s)) / parts)), n = main.querySelector('.vnote'), b = main.querySelector<HTMLElement>('.vprog i'), k = main.querySelector('.vpct')
+    const pct = top = Math.max(top, Math.round(100 * (done ?? frac(s)))), n = main.querySelector('.vnote'), b = main.querySelector<HTMLElement>('.vprog i'), k = main.querySelector('.vpct')
     if (n) n.textContent = s; if (b) b.style.width = `${Math.max(3, pct)}%`; if (k) k.textContent = `${pct}%`
   }
 }
@@ -134,17 +138,23 @@ const steps = `<div class="vsteps">
   <div><b>3</b><span><em>Replay</em>: for ended games the KMS decrypts every role, and each banishment and the winner are checked against them.</span></div></div>`
 const foot = (addr: string, cmd: string) => `<p class="sub vfoot">Contract <a href="${scan}/address/${addr}" target="_blank" rel="noopener">${addr}</a>${new URLSearchParams(location.search).get('c') ? ' (an earlier deploy)' : ' (source verified on Etherscan)'}. Same check from a terminal: <code>node --experimental-strip-types tools/verify.ts ${cmd}</code></p>`
 
-type Note = (s: string, part?: number, parts?: number) => void
+type Note = (s: string, done?: number) => void // done: 0..1 overall, when the note alone can't tell
 /** Each URL's check runs once per visit: going back to a page shows its result at once, and a page left mid-load keeps loading. */
 const built = new Map<string, Promise<string>>(), tells = new Map<string, Note>()
 async function page(kind: 'proof' | 'verify', head: string, fail: string, make: (note: Note) => Promise<string>) {
   const key = location.search, main = shell(kind, head)
   tells.set(key, loading(main))
   let p = built.get(key)
-  if (!p) { p = make((s, i, n) => tells.get(key)?.(s, i, n)); built.set(key, p); p.catch(() => built.delete(key)) }
+  if (!p) { p = make((s, d) => tells.get(key)?.(s, d)); built.set(key, p); p.catch(() => built.delete(key)) }
   const put = (html: string) => { if (main.isConnected) main.querySelector('.vload')!.outerHTML = html }
   try { put(await p) } catch (e) { put(`<p class="vres no">${fail}: ${esc(String((e as Error).message ?? e).slice(0, 200))}</p>`) }
-  main.querySelector('.vmore')?.addEventListener('click', e => { main.querySelector('.vgames')!.classList.add('all'); (e.target as HTMLElement).remove() })
+  main.querySelector('.vfilter')?.addEventListener('click', e => { // filter the game cards; each contract says when it has none in view
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-show]'), box = main.querySelector<HTMLElement>('.vgroups')
+    if (!b || !box) return
+    box.dataset.show = b.dataset.show; main.querySelectorAll('.vtabf').forEach(x => x.classList.toggle('on', x === b)); fit()
+  })
+  const fit = () => main.querySelectorAll('.vgroup').forEach(g => g.classList.toggle('empty', ![...g.querySelectorAll<HTMLElement>('.vgame')].some(c => c.offsetParent)))
+  fit()
 }
 
 /** ?verify=<id>: one game, line by line. */
@@ -172,19 +182,41 @@ export function showProof() {
     <p class="sub">Every game this contract has dealt, re-checked in your browser when this page opens.</p>${steps}`, 'Could not read the games', async note => {
     const info = await chainInfo(null), all: (Report & { c: string })[] = []
     const cs = contracts(info)
-    for (const [i, x] of cs.entries()) all.push(...(await verifyAll(x, s => note(`${cs.length > 1 ? `Contract ${i + 1} of ${cs.length}: ` : ''}${s}`, i, cs.length))).map(r => ({ ...r, c: x.hollowmere })).reverse()) // newest contract, newest game first
-    const ended = all.filter(r => r.roles), verdicts = all.reduce((a, r) => a + r.verdicts.length, 0), bad = all.filter(r => r.checks.some(k => k.ok === false))
-    const card = (r: Report & { c: string }) => { const fail = r.checks.some(k => k.ok === false), old = r.c !== info.hollowmere
-      return `<a class="vgame ${fail ? 'no' : r.roles ? 'ok' : 'na'}${r.verdicts.length ? '' : ' empty'}" href="/?verify=${r.id}${old ? `&c=${r.c}` : ''}">
-        <header><b>#${r.id}</b>${mark(fail ? false : r.roles ? true : null)}</header>
-        <p>${r.n} seats · ${r.hollowCount} Hollow${old ? ' · <em>earlier contract</em>' : ''}</p>
-        <div class="vpips">${r.verdicts.map(v => `<i class="${v.kind}${v.seat === NONE ? ' none' : ''}" title="${v.kind === 'day' ? 'Day' : 'Night'} ${v.day}"></i>`).join('') || '<small>no verdicts yet</small>'}</div>
-        <footer class="${r.winner === 'hollow' ? 'red' : r.winner ? 'gold' : ''}">${fail ? 'A CHECK FAILED' : r.winner ? `${r.winner.toUpperCase()} WON` : 'SEALED'}</footer></a>` }
+    const failed: string[] = [] // a public RPC sometimes drops old history: one contract failing must not blank the page
+    // every contract at once (each reads its own events and checks its games); the bar shows them all together
+    const fr = cs.map(() => 0), got = await Promise.all(cs.map((x, i) => {
+      const read = () => verifyAll(x, s => { fr[i] = frac(s); note(`${cs.length > 1 ? `Contract ${i + 1} of ${cs.length}: ` : ''}${s}`, fr.reduce((a, b) => a + b, 0) / cs.length) })
+      return read().catch(() => read()).catch(() => null)
+    }))
+    const groups = cs.map((x, i) => ({ x, list: (got[i] ?? []).slice().reverse() })).filter((_, i) => got[i]) // newest contract, newest game first
+    for (const [i, g] of got.entries()) if (!g) failed.push(cs[i].hollowmere)
+    for (const g of groups) all.push(...g.list.map(r => ({ ...r, c: g.x.hollowmere })))
+    if (!all.length && failed.length) throw new Error('the Sepolia RPC could not return the contracts’ history. Reload to try again.')
+    const kind = (r: Report) => r.roles ? 'fin' : r.verdicts.length ? 'stop' : 'none'
+    const count = (k: string) => all.filter(r => kind(r) === k).length
+    const verdicts = all.reduce((a, r) => a + r.verdicts.length, 0), bad = all.filter(r => r.checks.some(k => k.ok === false))
+    const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
+    const card = (r: Report & { c: string }) => {
+      const fail = r.checks.some(k => k.ok === false), k = kind(r), last = r.verdicts.at(-1)
+      return `<a class="vgame ${fail ? 'no' : k === 'fin' ? 'ok' : 'na'}" data-k="${k}" href="/?verify=${r.id}${r.c !== info.hollowmere ? `&c=${r.c}` : ''}">
+        <header><b>#${r.id}</b>${fail ? mark(false) : k === 'fin' ? mark(true) : `<i class="vmk na" title="Roles still encrypted">${ico('seal', 12)}</i>`}</header>
+        <p>${r.n} seats · ${r.hollowCount} Hollow</p>
+        <div class="vpips">${r.verdicts.map(v => `<i class="${v.kind}${v.seat === NONE ? ' none' : ''}" title="${v.kind === 'day' ? 'Day' : 'Night'} ${v.day}: proven"></i>`).join('') || '<small>sealed, then left</small>'}</div>
+        <footer class="${fail ? 'red' : r.winner === 'hollow' ? 'red' : r.winner ? 'gold' : ''}">${fail ? 'A CHECK FAILED' : r.winner ? `${r.winner.toUpperCase()} WON · REPLAYED` : last ? `STOPPED ${last.kind === 'day' ? 'DAY' : 'NIGHT'} ${last.day} · SEALED` : 'NO VERDICT'}</footer></a>` }
+    const tab = (k: string, label: string, n: number) => `<button class="vtabf${k === 'played' ? ' on' : ''}" data-show="${k}">${label} <b>${n}</b></button>`
     return `
-      <div class="vstats"><div><b>${all.length}</b><span>GAMES</span></div><div><b>${verdicts}</b><span>VERDICTS PROVEN</span></div>
-        <div><b>${ended.length}</b><span>ENDED AND REPLAYED</span></div><div class="${bad.length ? 'red' : 'ok'}"><b>${bad.length}</b><span>MISMATCH${bad.length === 1 ? '' : 'ES'}</span></div></div>
-      <p class="sub">${ico('seal', 12)} <b>SEALED</b> means the contract has not ended that game (still running, or the castle’s task bar won it off chain), so its roles stay encrypted. Squares: <i class="vkey day"></i> day verdict, <i class="vkey night"></i> night verdict, hollow when nobody fell.</p>
-      <div class="vgames">${all.map(card).join('')}</div>
-      ${all.some(r => !r.verdicts.length) ? `<button class="vghost vmore">SHOW ${all.filter(r => !r.verdicts.length).length} GAMES LEFT BEFORE A VERDICT</button>` : ''}${foot(info.hollowmere, 'all')}`
+      <div class="vstats"><div><b>${all.length}</b><span>GAMES DEALT</span></div><div class="gold"><b>${verdicts}</b><span>VERDICTS PROVEN</span></div>
+        <div class="ok"><b>${count('fin')}</b><span>FINISHED · ROLES REPLAYED</span></div><div class="${bad.length ? 'red' : 'ok'}"><b>${bad.length}</b><span>MISMATCH${bad.length === 1 ? '' : 'ES'}</span></div></div>
+      <div class="vwhy">
+        <div class="ok">${mark(true)}<span><b>Finished on chain · ${count('fin')}</b> The contract ended the game: the last Hollow was banished, or the Hollow drew level. The KMS then opened every role, and each verdict and the winner were replayed against them.</span></div>
+        <div>${`<i class="vmk na">${ico('seal', 12)}</i>`}<span><b>Stopped mid-game · ${count('stop')}</b> A tab closed, or the castle’s task bar won it, which the chain can’t see. Every verdict it reached is proven; its roles stay encrypted for good. Nobody can open them, the house included. That is the point.</span></div>
+        <div>${`<i class="vmk na">·</i>`}<span><b>No verdict yet · ${count('none')}</b> The table was sealed and left before the first Round Table closed: a deal on chain, nothing more to check.</span></div>
+      </div>
+      ${failed.length ? `<p class="sub">${ico('scroll', 12)} The RPC could not return the history of ${failed.length === 1 ? 'one earlier contract' : `${failed.length} contracts`} just now (${failed.map(short).join(', ')}). Reload to read ${failed.length === 1 ? 'it' : 'them'} too.</p>` : ''}
+      <div class="vfilter">${tab('played', 'WITH VERDICTS', count('fin') + count('stop'))}${tab('fin', 'FINISHED', count('fin'))}${tab('stop', 'STOPPED', count('stop'))}${tab('all', 'EVERY GAME', all.length)}</div>
+      <div class="vgroups" data-show="played">${groups.map((g, i) => `<section class="vgroup">
+        <h2 class="vh">${i === 0 ? 'CURRENT CONTRACT' : 'EARLIER CONTRACT'} <a href="${scan}/address/${g.x.hollowmere}" target="_blank" rel="noopener">${short(g.x.hollowmere)} ↗</a><small>${g.list.length} game${g.list.length === 1 ? '' : 's'}${g.x.deployedAt ? ` · since ${new Date(g.x.deployedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}</small></h2>
+        <div class="vgames">${g.list.map(r => card({ ...r, c: g.x.hollowmere })).join('')}</div><p class="vnone">Nothing in this view on this contract.</p></section>`).join('')}</div>
+      ${foot(info.hollowmere, 'all')}`
   })
 }

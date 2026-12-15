@@ -4,6 +4,7 @@ import { relay } from './server/relay.ts'
 import { sealed } from './server/sealed.ts'
 import { auth } from './server/auth.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { CAST } from './src/engine.ts'
 
 // The guests' AI voice. The key stays here, on the dev server; the browser only sees /api/voice.
 // The engine already decided what each guest says and whom it accuses: the model only rewrites the line in character.
@@ -11,8 +12,7 @@ function voice(env: Record<string, string>): Plugin {
   // Free-tier models in order of preference. Each has its own per-minute and per-day allowance, so when one is out or busy
   // the next answers. Left out: gemini-3.8-flash (16 s a reply) and gemini-3.6-flash (20 a day).
   // ANTHROPIC_API_KEY set: Claude straight from the Claude API (first choice). The key is read here, on the server, only.
-  const direct = env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }) : null
-  const llm = direct // Claude API only (Haiku); without a key, Gemini's free tier
+  const llm = env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }) : null // Claude (Haiku); without a key, Gemini's free tier
   const key = env.GEMINI_API_KEY
   const models = (env.GEMINI_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-4-hydrogen,gemma-4-26b-a4b-it,gemma-4-31b-it').split(',').map(m => m.trim()).filter(Boolean)
   const rest = new Map<string, { until: number; strikes: number }>() // a model that hit its limit or was busy, resting
@@ -22,6 +22,8 @@ function voice(env: Record<string, string>): Plugin {
   const isLimit = (e: unknown) => e === 429 || e instanceof Anthropic.RateLimitError
   // the free tier allows only a few calls a minute: single reworded lines may use 6 of them, the table's minds always go
   const recent: number[] = [], spare = () => { while (recent.length && recent[0] < Date.now() - 60_000) recent.shift(); return recent.length < 6 }
+  const minds: number[] = [] // a table asks about 4 minds a day; 20 a minute covers a few tables and stops a script draining the key
+  const mindRoom = () => { while (minds.length && minds[0] < Date.now() - 60_000) minds.shift(); return minds.length < 20 && !!minds.push(Date.now()) }
 
   // Every line the AI writes is kept, by speaker and written line. When the free tier runs dry (or is slow),
   // a guest says one of its saved lines instead, so the table keeps its human voice. The file grows with play.
@@ -29,8 +31,12 @@ function voice(env: Record<string, string>): Plugin {
   let lib: Record<string, string[]> = {}
   try { lib = JSON.parse(readFileSync(LIB, 'utf8')) } catch { /* first run */ }
   let libT: ReturnType<typeof setTimeout> | null = null
+  const guests = new Set(CAST.map(c => c[0]))
   const keep = (name: string, line: string, said: string) => {
-    const k = name + '|' + line, v = (lib[k] ??= [])
+    if (!guests.has(name)) return // only the castle's own guests: a stranger's made-up speaker never grows the file
+    const k = name + '|' + line
+    if (!lib[k] && Object.keys(lib).length >= 20000) return // the engine's lines number in the thousands; past that it's not play
+    const v = (lib[k] ??= [])
     if (v.includes(said)) return
     v.push(said); if (v.length > 6) v.shift()
     libT ??= setTimeout(() => { libT = null; writeFileSync(LIB, JSON.stringify(lib, null, 1)) }, 2000)
@@ -80,7 +86,7 @@ Reply with only the message itself.`
   // One call per side per table: the AI plays every bot of that side at once (few calls, so the free tier lasts).
   // Keepers and Hollow are separate calls, so the Keepers' mind never sees who the Hollow are.
   async function mind(b: Record<string, unknown>, send: (code: number, body?: object) => void) {
-    if (!(llm || key) || Date.now() < coolUntil) return send(204)
+    if (!(llm || key) || Date.now() < coolUntil || !mindRoom()) return send(204)
     const side = b.side === 'hollow' ? 'hollow' : b.side === 'keeper' ? 'keeper' : null
     const strs = (v: unknown, n: number, max = 300) => Array.isArray(v) ? v.filter(x => str(x, max)).slice(-n) as string[] : []
     const guests = (Array.isArray(b.guests) ? b.guests : []).slice(0, 15).map(g => g as Record<string, unknown>)
@@ -203,7 +209,7 @@ Reply with JSON only, no code fence: {"guests": [{"name": "...", "thought": "pri
   }
 
   async function claude(client: Anthropic, system: string, user: string, ms: number) {
-    const msg = await (client as Anthropic).messages.create({ // both clients take the same Messages request
+    const msg = await client.messages.create({
       model: claudeModel, max_tokens: 4096, system,
       output_config: { effort: 'low' }, // a one-line chat message needs little thinking
       messages: [{ role: 'user', content: user }],

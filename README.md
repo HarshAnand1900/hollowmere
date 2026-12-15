@@ -28,7 +28,20 @@ At night the Hollow's target, their candles on the altar and any Ward in a pocke
 
 ## The rules
 
-Keepers win when every Hollow is banished, or when the castle's task bar fills. The Hollow win when they equal the Keepers. Everything else (relics, the shop, the Séance, the red letter) is a tool for reading or fooling the table, never a way to win.
+Keepers win when every Hollow is banished, or when the castle's task bar fills. The Hollow win when they equal the Keepers. Everything else (relics, the shop, the red letter) is a tool for reading or fooling the table, never a way to win.
+
+**Silver and the shop.** Everyone starts with 10 silver. Glowing coins lie in rooms and halls (walk over them); a coin purse gives 15 if you stand still on it for two seconds. Spend at the Steward in the Great Hall, or from the ◉ SHOP chip in the top bar:
+
+| Item | Who | Price | How it works |
+|---|---|---|---|
+| Shield | Keeper | 20 | Automatic: turns the next blade (a dagger by day, or the ritual while you're in bed), then breaks |
+| Antidote | Keeper | 20 | Automatic: the first poisoned station you work can't kill you |
+| Dagger | Hollow | 25 | `K` (or STAB) beside a lone guest with nobody watching; one daytime kill a day at most |
+| Poison | Hollow | 20 | `P` (or POISON) at a room's station with nobody beside you; the next guest to work it dies |
+
+In sealed games silver is **cSILVER**, an ERC-7984 confidential token in your own tab's wallet: each day's silver is minted to you and the shop burns its price, under encryption, at the Round Table. The top bar shows what you can spend now; the ITEMS button shows your on-chain balance (readable only with your key) and everything you carry. Gold is only the castle's task bar; a missed flood costs it 25.
+
+**The Séance** (sealed games): a perfect first-try score on the Dungeon task earns it, once a game. Name 1 to 3 guests and the contract answers, for your key alone, whether any of them is Hollow. Nobody sees whom you asked.
 
 **Why FHE.** Cards and dice can be hidden by a server. A social-deduction game needs the referee to judge the deception without learning who the deceivers are. Here the contract is that referee, and nobody (players, server, developer) can peek.
 
@@ -40,14 +53,14 @@ Keepers win when every Hollow is banished, or when the castle's task bar fills. 
 | The deal is fair | 5,000 encrypted deals on the FHE mock: every one has exactly 2 Hollow, and each of 9 seats came up Hollow 1,058–1,145 times against 1,111 expected (chi-square 4.64 on 8 df; a fair deal fails only above 26.1) | `cd chain && DEALS=5000 npx hardhat test test/FairDeal.ts` |
 | Neither side is favoured, and the Hollow bite | 10,008 simulated games, 7 to 15 guests: Keepers win 49.1%, the Hollow 50.9%; every table size between 44.2% and 54.1%. The ritual kills on night one in 52–87% of games, depending on table size | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
 | No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 32–39% vs 47.9%, Hollow 7–24% vs 51.1%) | same report |
-| Tests | 41 contract tests (mock FHEVM, HCU budgets, fair deal, the cSILVER token), 46 engine tests, 4 end to end; CI runs them on every push | see Tests below |
+| Tests | 41 contract tests (mock FHEVM, HCU budgets, fair deal, the cSILVER token), 47 engine tests, 4 end to end; CI runs them on every push | see Tests below |
 
 ![The proof page: 66 games, 70 verdicts proven, 0 mismatches](app/public/media/shots/proof.jpg)
 
 **The proof page** ([/?proof](https://hollowmere-fhe.duckdns.org/?proof), no wallet) reads every game on every Hollowmere contract straight from Sepolia: each verdict's proof transaction, then Zama's KMS public decryption of the roles, then checks each banishment and the winner against them. A single game: [`?verify=37`](https://hollowmere-fhe.duckdns.org/?verify=37&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) or [`?verify=45`](https://hollowmere-fhe.duckdns.org/?verify=45&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) (both on the first contract); every Chronicle links its own.
 
 - **Contract:** [`0xd148b5f967FA9A15726dbf541d2dfcC3267028E2`](https://sepolia.etherscan.io/address/0xd148b5f967FA9A15726dbf541d2dfcC3267028E2#code), source verified (also on [Blockscout](https://eth-sepolia.blockscout.com/address/0xd148b5f967FA9A15726dbf541d2dfcC3267028E2)). Earlier contracts are listed in `app/public/chain.json` and still verify.
-- **Silver:** the castle's coins are **cSILVER**, an [ERC-7984](https://docs.openzeppelin.com/confidential-contracts) confidential token (`chain/contracts/HollowmereSilver.sol`, OpenZeppelin `ERC7984`). Its address is `silver` in `app/public/chain.json`.
+- **Silver:** the castle's coins are **cSILVER**, an [ERC-7984](https://docs.openzeppelin.com/confidential-contracts) confidential token (`chain/contracts/HollowmereSilver.sol`, OpenZeppelin `ERC7984`). Address: [`0xc26a46a58D736fF73bb409Aa48979F17e800C260`](https://sepolia.etherscan.io/address/0xc26a46a58D736fF73bb409Aa48979F17e800C260#code), source verified (also on [Blockscout](https://eth-sepolia.blockscout.com/address/0xc26a46a58D736fF73bb409Aa48979F17e800C260), which shows it as a confidential token). Etherscan labels it ERC-20 because it has no ERC-7984 type; balances are encrypted, so its activity is under Events (`ConfidentialTransfer`), not Token Transfers.
 - **Code:** `chain/contracts/Hollowmere.sol` (the game), `chain/contracts/HollowmereSilver.sol` (the token), `app/` (the game client).
 
 ## Would it break if it were public?
@@ -63,7 +76,6 @@ Yes, at every step. That is why it's on FHE.
 | Relics found in room tasks | A Hollow can't fake a task; a Keeper's Ward becomes a target |
 | The red letter (the Turning) | Everyone sees which Keeper was asked to switch sides |
 | A banished guest's role | Every later vote is solved by arithmetic; nobody has to read anyone |
-| The Séance question | Everyone sees whom you suspect, and the Hollow know who is onto them |
 
 ## For judges: 3 minutes
 
@@ -75,7 +87,8 @@ Yes, at every step. That is why it's on FHE.
 4. **At the end**, the Chronicle reads every role back from the contract (public decryption) and checks each one against what the castle showed. Each day and night links to the transaction that handed its KMS proof to the contract.
 5. **Check it on Sepolia:** every game is `createGame`, then `submitDay` / `closeDay` / `resolveDay` and the night equivalents, on the contract above.
 
-With a friend: *Host a table* gives a four-letter code. Each person's own wallet is seated on chain and decrypts only their own letter. Push-to-talk voice at the Round Table.
+**Playing with friends, and voice chat.** Sign in, *Host a table*, and share the four-letter code; friends join from their own browsers and bots fill the empty seats. Each person's own wallet is seated on chain and decrypts only their own letter.
+Voice chat opens at the Round Table once a second human sits down: hold **V** (or *HOLD TO TALK*), or flip the mic switch in the table talk header to stay on. In a solo game voice stays off, since the bots can't hear, and the chat says "voice chat opens when friends join your table". Ghosts and nights stay silent. To try it as a judge, open the site in two browsers (or a normal and a private window) and join one's code from the other.
 
 ## FHE map
 
@@ -88,9 +101,9 @@ With a friend: *Host a table* gives a four-letter code. Each person's own wallet
 | Candles on the altar (`altar`) | `euint8` | Nobody | Only whether the blade can fall |
 | Relic found (`relic`, `found`) | `euint8`, rolled with `FHE.randEuint8` against public odds | The finder only | Never |
 | Red letter (`lettered`, `join`, `letterOk`) | `ebool`; even whether the letter is open is encrypted, since banished roles are | The lettered seat | Never; only its effect |
-| Séance (`spirit`) | the question is an encrypted `euint16` seat mask (1–3 guests, living or gone); the answer an `euint8` | The asker only | Never. Once a game for every guest, so asking says nothing about your role |
 | Silver (**cSILVER, ERC-7984**) | `euint64` balance in an OpenZeppelin `ERC7984` token. Each day's silver is minted to your wallet (capped at 250 a day under encryption); the shop prices your order under encryption and burns it in one go, all or nothing | The holder only | Never. Players can also pass silver to each other with confidential transfers |
 | Lantern relic (`lit`) | `euint8`: the contract reads one guest's role for the Lantern's holder | The holder only | Never |
+| Séance (`spirit`) | encrypted bitmask of 1 to 3 seats in, `euint8` out (none, or at least one Hollow) | The asker only | Never |
 
 Outcomes are computed with `select`, `and`, `or`, `eq`, `add`, `gt`, `min` and `max`, never with an `if` on a secret. **Every seat sends one move per phase, Keepers included** (dummies where needed), so who sent what leaks nothing. Results are marked publicly decryptable, and the contract checks the KMS proof with `FHE.checkSignatures` before acting on them.
 
@@ -123,20 +136,20 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 | Suite | Count | Command |
 |---|---|---|
 | Contract on the mock FHEVM, including HCU budgets, a fair-deal check and the cSILVER token | 41 | `cd chain && npx hardhat test` |
-| Game engine and castle world, including table balance | 46 | `cd app && npm test` |
+| Game engine and castle world, including table balance | 47 | `cd app && npm test` |
 | End to end against a running chain | 4 | `cd app && npm run test:chain` (needs `npm run chain` and `npm run dev`) |
 
 ## Honest limits
 
 - **Solo games simulate the bots in your tab.** Their walking and table talk depend on their roles, so your browser holds them, like peeking at the AI's cards in a single-player game. The chain still guarantees what matters: nobody chose the deal, every vote and blade is counted under encryption, the bots' wallets can't read your role, and the final reveal is KMS-proven.
-- **With friends, the host's tab runs the castle**, so it learns each friend's role. Each friend still decrypts their own letter with their own key, and every verdict comes from the contract.
+- **With friends, the host's tab runs the castle**, so it learns each friend's role. Each friend's tab gets only its own role from the host (a Hollow also gets their partners), and every role opens at the end. Each friend still decrypts their own letter with their own key, and every verdict comes from the contract.
 - **Room-task scores are reported by the browser.** The contract caps them at 3, so a false claim gets at most the published 50% odds, and a Hollow gets nothing whatever they claim.
 - **The Ward and Lantern relics act on chain.** The Vote Seal and Silver are drawn privately on chain, but the game applies their effects.
 - **Friends games still wait at night** while the chain weighs it: the host's tab can't know a friend's encrypted night move (a Hollow friend's mark, a red-letter answer) in advance, so only solo nights are instant.
 - **Instant nights need to know which bots hold a Ward.** The server runs the bots' wallets, reads that at dawn and tells the castle. The contract still decides the night, and the castle's result is checked against it.
 - **A full task bar ends the game in the castle, not on chain.** Task scores come from the browser, so the contract can't verify the bar. Its winner covers banishment and parity. The bar is the Keepers' second road where the Hollow are strongest: in the 10,000-game balance run it ended about 0–17% of games at 8, 9 and 12 guests, but about a quarter at 11 and 35–50% at 7 and 10, where tables with candle needs low enough for most nights to kill would otherwise tip to the Hollow (`design/balance.md`, D55).
 - **A room task's score is public** (it sets public relic odds; the result is private). A Hollow who fakes a task sends a perfect or a passing score at random, as a Keeper's falls, so the score doesn't single out the Hollow.
-- **The silver you collect is reported by the browser**, like a task score. On chain it is capped at 250 a day (the busiest simulated day earns 60), so a forged tab can't mint its way to the whole shelf.
+- **The silver you collect is reported by the browser**, like a task score. On chain it is capped at 250 a day (the busiest simulated day earns 60), which stops absurd claims, not a determined cheat: 250 already buys a side's whole kit, and the wallet balance carries across games. The chain still enforces stock, one item each, the Hollow-only weapons, and that every item is paid for.
 - Voice is browser-to-browser audio with a public STUN server only; two players behind strict networks may not hear each other.
 
 More: `design/contract-design.md`, `design/zama-integration.md`, `design/decision-log.md` (every design call, D1–D56), `design/balance.md`.

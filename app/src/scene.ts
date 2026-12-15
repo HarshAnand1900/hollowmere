@@ -34,7 +34,8 @@ export interface Npc extends Actor {
   follow: number // seconds left trailing after you (a petted cat)
 }
 const NPC_DEFS: [NpcKind, string, string, Area, [Area, number][], [Area, number][], boolean, number][] = [
-  ['steward', 'Steward', '#2e2a3a', 'hall', [['hall', 6], ['dining', 5], ['entrance', 6], ['stairhall', 4], ['gallery', 4]], [['wing', 3], ['parlour', 3], ['wing', 3], ['tapestry', 2]], true, 95],
+  ['steward', 'Steward', '#2e2a3a', 'hall', [['hall', 1e9]], // by day he keeps his counter in the Great Hall (play-test: he walked off before E landed)
+    [['wing', 3], ['parlour', 3], ['wing', 3], ['tapestry', 2]], true, 95],
   ['maid', 'Pell', '#5a3a5a', 'wing', [['wing', 5], ['linen', 6], ['parlour', 4], ['bath', 5], ['music', 4], ['tapestry', 4]], [['linen', 1e9]], false, 105],
   ['scullion', 'Scullion', '#6a5a3a', 'kitchen', [['kitchen', 6], ['wine', 6], ['dining', 3], ['kitchen', 4], ['well', 4]], [['kitchen', 1e9]], false, 125],
   ['watchman', 'Watchman', '#3a4a5a', 'battlements', [['battlements', 4], ['wing', 3]], [['battlements', 1e9]], true, 80],
@@ -55,7 +56,7 @@ const NPC_DEFS: [NpcKind, string, string, Area, [Area, number][], [Area, number]
   ['boy', 'Drowned Boy', '#7a9aa8', 'wine', [['wine', 8], ['tunnels', 8], ['icehouse', 6]], [['tunnels', 6], ['cistern', 6], ['wine', 6], ['landing0', 5], ['icehouse', 5]], false, 65],
 ]
 
-export interface Pickup { kind: 'coin' | 'page' | 'candle' | 'gnome' | 'purse'; x: number; y: number; value: number; room?: Room; pry?: number; sid?: number }
+export interface Pickup { kind: 'coin' | 'page' | 'candle' | 'gnome' | 'purse'; x: number; y: number; value: number; room?: Room; pry?: number; sid?: number; told?: boolean }
 /** Seconds of standing still on a coin purse to pry it loose: long enough to be seen doing it. */
 export const PRY = 2
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; col: string; size: number; text?: string; g: number }
@@ -503,6 +504,8 @@ export class Scene {
     this.pickups = []; this.bodies = []
     for (const room of purses) { const p = randomPointIn(room, this.rand); this.pickups.push({ kind: 'purse', ...p, value: 0, room }) }
     for (const c of strays) { const p = randomPointIn(c.room, this.rand); this.pickups.push({ kind: 'coin', ...p, value: c.value, room: c.room, sid: c.id }) }
+    // the room coins sit off most guests' paths: a few more lie in the open, the first in the Great Hall (play-test: a whole game at 10 silver)
+    for (let i = 0; i < 2; i++) { const p = i ? randomPointIn(null, this.rand, floors[Math.floor(this.rand() * floors.length)]) : randomPointIn('hall', this.rand); this.pickups.push({ kind: 'coin', ...p, value: 3 + Math.floor(this.rand() * 4) }) }
     if (page) { const p = randomPointIn(null, this.rand, floors[Math.floor(this.rand() * floors.length)]); this.pickups.push({ kind: 'page', ...p, value: 0 }) }
     for (const room of candles) { const p = randomPointIn(room, this.rand); this.pickups.push({ kind: 'candle', ...p, value: 0, room }) }
     const gp = randomPointIn(null, this.rand, floors[Math.floor(this.rand() * floors.length)]) // Gnorbert hides somewhere new every day
@@ -690,8 +693,11 @@ export class Scene {
       } else if (!l) this.lastLink = -1
       if (!this.ghost) for (let i = this.pickups.length - 1; i >= 0; i--) {
         const k = this.pickups[i]
-        const on = Math.hypot(k.x - me.x, k.y - me.y) < 26
-        if (k.kind === 'purse') { k.pry = on && !me.moving ? (k.pry ?? 0) + dt : 0; if (k.pry < PRY) continue } // wedged tight: stand still to work it loose
+        const d = Math.hypot(k.x - me.x, k.y - me.y), on = d < (k.kind === 'purse' ? 40 : 26) // play-test: a purse wanted you pixel-exact on it, and said nothing
+        if (k.kind === 'purse') {
+          if (d < 80 && !k.told) { k.told = true; this.floatText(k.x, k.y - 30, 'STAND STILL ON IT TO PRY IT LOOSE', '#dfe6ef') }
+          k.pry = on && !me.moving ? (k.pry ?? 0) + dt : 0; if (k.pry < PRY) continue // wedged tight: stand still to work it loose
+        }
         if (on) { this.pickups.splice(i, 1); this.onPickup(k) }
       }
     }
@@ -1601,9 +1607,9 @@ export class Scene {
     const flip = !!bed && this.headDown(bed)
     if (bed) { x = (bed.x + 0.5) * T; y = bed.y * T; if (flip) { c.save(); c.translate(0, 2 * y + bed.h * T); c.scale(1, -1) } }
     else { y -= 30; c.fillStyle = '#00000055'; c.fillRect(x - 22, y + 10, 48, 72); c.fillStyle = '#7a6038'; c.fillRect(x - 21, y + 8, 42, 70); c.fillStyle = '#9a7c48'; for (let i = 0; i < 6; i++) c.fillRect(x - 19, y + 12 + i * 11, 38, 2) } // no bed here: a straw pallet
-    const src = sprite(a.name, a.color, 0, false, false)
-    c.drawImage(src, 0, 0, src.width, 14, x - src.width, y + 12, src.width * 2, 28) // the head on the pillow
-    c.fillStyle = a.color; c.fillRect(x - 17, y + 34 - breath, 34, 40 + breath) // the quilt in their colour, rising and falling
+    // play-test: no face and no colour in bed, just a nightcapped lump, so a bed never tells you who (or that it's really them)
+    c.fillStyle = '#d9cdb4'; c.fillRect(x - 10, y + 16, 20, 18); c.fillStyle = '#5a4a6a'; c.fillRect(x - 11, y + 12, 22, 9); c.fillRect(x + 8, y + 16, 6, 6) // the back of a capped head
+    c.fillStyle = '#6a5a7a'; c.fillRect(x - 17, y + 34 - breath, 34, 40 + breath) // the castle's own quilt, rising and falling
     c.fillStyle = '#ffffff22'; c.fillRect(x - 17, y + 34 - breath, 34, 3)
     c.fillStyle = '#00000040'; c.fillRect(x + 11, y + 34 - breath, 6, 40 + breath)
     c.fillStyle = '#efe6d2'; c.fillRect(x - 17, y + 32 - breath, 34, 5) // the sheet turned over it
@@ -2091,16 +2097,28 @@ export class Scene {
     for (const k of this.pickups) {
       if (floorOf(k.x) !== fl) continue
       const b = Math.sin(this.t * 4 + k.x) * 3
-      if (k.kind === 'coin' || k.kind === 'purse') { // a pulsing glint so silver can be spotted across a room
-        const gl = c.createRadialGradient(k.x, k.y, 2, k.x, k.y, 38), a = 0.45 + 0.25 * Math.sin(this.t * 3 + k.x) // play-tests mistook dim coins for dust
-        gl.addColorStop(0, `rgba(255,244,200,${a})`); gl.addColorStop(1, 'rgba(255,244,200,0)'); c.fillStyle = gl; c.fillRect(k.x - 38, k.y - 38, 76, 76)
+      if (k.kind === 'coin' || k.kind === 'purse') { // a pulsing glow so silver can be spotted across a room (play-tests mistook dim coins for dust)
+        const a = 0.5 + 0.3 * Math.sin(this.t * 3 + k.x), R = 46 + 6 * Math.sin(this.t * 2 + k.y)
+        const gl = c.createRadialGradient(k.x, k.y, 2, k.x, k.y, R)
+        gl.addColorStop(0, `rgba(235,245,255,${a})`); gl.addColorStop(0.4, `rgba(170,205,255,${a * 0.45})`); gl.addColorStop(1, 'rgba(170,205,255,0)')
+        c.fillStyle = gl; c.fillRect(k.x - R, k.y - R, R * 2, R * 2)
+        for (let s = 0; s < 3; s++) { // three motes drift up from it
+          const ph = (this.t * 0.7 + s / 3 + k.x * 0.013) % 1, mx = k.x + Math.sin(ph * 6 + s * 2) * 9, my = k.y - 6 - ph * 30
+          c.fillStyle = `rgba(235,245,255,${(1 - ph) * 0.9})`; c.fillRect(Math.round(mx) - 1, Math.round(my) - 1, 2, 2)
+        }
         const tw = (this.t * 1.3 + k.x * 0.01) % 1.6 // a star twinkles above it every second or two
-        if (tw < 0.35) { const s = 3 + 6 * Math.sin(tw / 0.35 * Math.PI), sy = k.y - 22; c.fillStyle = '#fffbe6'; c.fillRect(k.x - s, sy - 1, s * 2, 2); c.fillRect(k.x - 1, sy - s, 2, s * 2) }
+        if (tw < 0.35) { const s = 3 + 7 * Math.sin(tw / 0.35 * Math.PI), sy = k.y - 24; c.fillStyle = '#ffffff'; c.fillRect(k.x - s, sy - 1, s * 2, 2); c.fillRect(k.x - 1, sy - s, 2, s * 2) }
       }
-      if (k.kind === 'coin') {
-        c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 11, 10, 4, 0, 0, 7); c.fill()
-        c.fillStyle = '#aab4c2'; c.beginPath(); c.ellipse(k.x, k.y - 2 + b, 10 * Math.abs(Math.cos(this.t * 3 + k.y)) + 1, 10, 0, 0, 7); c.fill()
-        c.fillStyle = '#ffffff'; c.fillRect(k.x - 2, k.y - 7 + b, 3, 3)
+      if (k.kind === 'coin') { // a thick silver coin, spinning: rim, face, a stamped mark and a glint
+        const y0 = k.y - 4 + b, w = Math.max(1.5, 11 * Math.abs(Math.cos(this.t * 2.4 + k.y))), edge = w < 4
+        c.fillStyle = '#00000066'; c.beginPath(); c.ellipse(k.x, k.y + 11, 11, 4, 0, 0, 7); c.fill()
+        c.fillStyle = '#5d6878'; c.beginPath(); c.ellipse(k.x + 1, y0 + 1, w + 1, 12, 0, 0, 7); c.fill() // the rim, a shade darker
+        c.fillStyle = edge ? '#c7d0dc' : '#dfe6ef'; c.beginPath(); c.ellipse(k.x, y0, w, 11, 0, 0, 7); c.fill()
+        if (!edge) {
+          c.fillStyle = '#aab4c2'; c.beginPath(); c.ellipse(k.x, y0, w * 0.68, 7.5, 0, 0, 7); c.fill()
+          c.fillStyle = '#eef3f9'; c.fillRect(k.x - Math.round(w * 0.2), y0 - 4, Math.max(1, Math.round(w * 0.4)), 8) // the stamped bar
+          c.fillStyle = '#ffffff'; c.fillRect(k.x - Math.round(w * 0.55), y0 - 8, 3, 3)
+        }
       } else if (k.kind === 'purse') { // a leather purse wedged in a crack, a glint of gold; a ring fills while you pry it loose
         c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 8, 9, 3, 0, 0, 7); c.fill()
         c.fillStyle = '#6a4424'; c.fillRect(k.x - 7, k.y - 6, 14, 12); c.fillStyle = '#8a5a30'; c.fillRect(k.x - 5, k.y - 9, 10, 4)

@@ -75,13 +75,13 @@ export function showGuide() {
       <div class="gclips two">${shot('clips/task-music', `Organ: ${keyc('1 2 3')} on the notes`)}${shot('clips/task-crypt', `Crypt: ${keyc('A')}${keyc('D')} to shove`)}</div></div>`)}
 
     ${sec('silver', 'coin', '9. SILVER AND THE SHOP', `<div class="gtwo"><div>
-      <p>You start with <b>${START_SILVER} silver</b>. Stray coins and purses lie around the castle, first come first served. Spend it at the Steward (${keyc('E')} beside him).</p>
+      <p>You start with <b>${START_SILVER} silver</b>. Glowing coins lie around the castle: walk over one to take it. A coin purse is wedged tight: <b>stand still on it for two seconds</b> to pry it loose (+15). First come, first served. Spend it at the Steward in the Great Hall (${keyc('E')} beside him) or from the <b>◉ SHOP</b> chip in the top bar, any time by day.</p>
       <table class="vtab"><thead><tr><th>Item</th><th>Who</th><th>Silver</th><th>What it does</th></tr></thead><tbody>
-        <tr><td>Shield</td><td class="gold">Keeper</td><td>${SHIELD_COST}</td><td>Turns one blade, if you are in your bed at night.</td></tr>
-        <tr><td>Antidote</td><td class="gold">Keeper</td><td>${ANTIDOTE_COST}</td><td>The first poisoned station you work can’t kill you.</td></tr>
+        <tr><td>Shield</td><td class="gold">Keeper</td><td>${SHIELD_COST}</td><td>Nothing to press: it turns the next blade aimed at you (a dagger by day, or the ritual if you are in your bed at night), then breaks. SHIELD shows in the top bar while you carry it.</td></tr>
+        <tr><td>Antidote</td><td class="gold">Keeper</td><td>${ANTIDOTE_COST}</td><td>Nothing to press: the first poisoned station you work can’t kill you.</td></tr>
         <tr><td>Dagger</td><td class="red">Hollow</td><td>${DAGGER_COST}</td><td>One stab by day: ${keyc('K')} beside a lone guest.</td></tr>
         <tr><td>Poison</td><td class="red">Hollow</td><td>${POISON_COST}</td><td>Taint a station: ${keyc('P')}. The next guest to work it pays.</td></tr></tbody></table>
-      <p class="tnote">Gold is only the castle’s task bar. Silver is your money. In a sealed game it is <b>cSILVER</b>, a confidential token (ERC-7984) in your own wallet: only you can read your balance, shown in the <b>Items</b> drawer.</p></div>
+      <p class="tnote">Gold is only the castle’s task bar. Silver is your money. In a sealed game it is <b>cSILVER</b>, a confidential token (ERC-7984) in your own wallet: only you can read your balance, shown in the <b>Items</b> drawer. Each day’s silver is minted to your wallet and the shop burns its price, both under encryption, at the Round Table; the top bar shows what you can spend right now, the wallet catches up after the table. Everything you carry is under the <b>ITEMS</b> button in the top bar.</p></div>
       <div class="gclips two">${shot('clips/coin', 'Grab stray silver')}${shot('clips/shop', 'Buy from the Steward')}</div></div>`)}
 
     ${sec('relics', 'seal', '10. RELICS', `<div class="gtwo"><div>
@@ -90,8 +90,9 @@ export function showGuide() {
         <li><b>Vote Seal</b>: at the table, tap USE VOTE SEAL to see whom one guest will vote for.</li>
         <li><b>Lantern</b>: at the table, tap the lantern beside a guest: the contract tells you their true role, privately.</li>
         <li><b>Silver</b>: +15 for the shop.</li></ul>
-      <p>Rooms give their own finds too: a <b>brass key</b> opens the Hollow’s floor hatches, a <b>wax splitter</b> cracks one candle on the altar.
-      Once a game you can also <b>hold a Séance</b> at the table: ask whether any of up to 3 guests is Hollow. Everything you own is in the <b>Items</b> drawer.</p></div>
+      <p><b>The Séance</b> (sealed games): a perfect first-try score on the Dungeon task earns it, once a game. Name 1 to 3 guests, living or gone; the contract answers, for your key alone, whether any of them is Hollow. Nobody sees whom you asked. The answer takes a minute or two and appears in your notes (${keyc('N')}), and pops up if you are free.</p>
+      <p>Rooms give their own finds too: a <b>brass key</b> opens the Hollow’s floor hatches, a <b>wax splitter</b> cracks one candle on the altar (tap WAX SPLITTER at the table), a <b>Vote Seal</b> can also come from the Lord’s Study, and the <b>Great bell</b> makes your next slate count twice (not in sealed games).
+      Everything you own is in the <b>Items</b> drawer.</p></div>
       ${shot('shots/relic', 'A relic, drawn on chain and readable only by you.')}</div>`)}
 
     ${sec('watch', 'eye', '11. WATCHING: HOW YOU CATCH THEM', `<div class="gtwo"><div>

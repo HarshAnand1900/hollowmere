@@ -6,6 +6,7 @@ const PAL: Record<string, string> = {
 }
 const ART: Record<string, string> = {
   coin: '..kkkk.. .kyyyyk. kyyoyyyk kyoyyyyk kyyyyyok kyyyyoyk .kyyyyk. ..kkkk..',
+  silver: '..kkkk.. .kwwwwk. kwwswwwk kwswwwwk kwwwwwsk kwwwwswk .kwwwwk. ..kkkk..', // cSILVER: a white coin, never the gold one
   chest: '.kkkkkk. knnnnnnk koonnook kkkyykkk knnyynnk knnkknnk kooooook kkkkkkkk',
   torch: '...yr... ..yyyr.. ..ryyr.. ...ry... ..kkkk.. ...nn... ...nn... ...nn...',
   shield: 'kkkkkkkk kgggdddk kgggdddk kggyyddk kgggdddk .kggddk. ..kgdk.. ...kk...',

@@ -9,7 +9,7 @@ Hollowmere is a castle social-deduction game. A few guests are secretly **Hollow
 | How to play, from zero, with pictures | https://hollowmere-fhe.duckdns.org/?guide |
 | Every game, re-checked live | https://hollowmere-fhe.duckdns.org/?proof |
 | One game, line by line | `https://hollowmere-fhe.duckdns.org/?verify=<game id>` |
-| Silver token (ERC-7984) | cSILVER: `silver` in [`app/public/chain.json`](app/public/chain.json) |
+| Silver token (ERC-7984, source verified) | cSILVER: [`0xc26a46a58D736fF73bb409Aa48979F17e800C260`](https://sepolia.etherscan.io/address/0xc26a46a58D736fF73bb409Aa48979F17e800C260#code) · [Blockscout](https://eth-sepolia.blockscout.com/address/0xc26a46a58D736fF73bb409Aa48979F17e800C260) |
 | Contract (Sepolia, source verified) | [`0xd148b5f967FA9A15726dbf541d2dfcC3267028E2`](https://sepolia.etherscan.io/address/0xd148b5f967FA9A15726dbf541d2dfcC3267028E2) |
 | Demo video | https://x.com/harsh1900h/status/2132535377647038489 |
 
@@ -58,10 +58,10 @@ Each step: what you do, what the contract does, and what to look for.
 ### 3. Work the day
 - **You:** walk four floors (`WASD`, `E` to use, `G` walks you to your next task), play room tasks, pick up silver, buy from the Steward.
 - **On chain:** a task score asks `searchRoom` for a relic. The contract rolls `FHE.randEuint8` against the public odds table `relicOdds` (0 / 12.5 / 31 / 50%). A Hollow's roll is zeroed under encryption, so faking tasks can't be spotted from the chain.
-- **Look for:** a relic (Ward, Vote Seal, Lantern, Silver) that only you can read. The Lantern (`raiseLantern`) and the Séance (`seance`) ask the contract encrypted questions; only the asker can decrypt the answer.
+- **Look for:** a relic (Ward, Vote Seal, Lantern, Silver) that only you can read. The Lantern (`raiseLantern`) asks the contract an encrypted question; only the asker can decrypt the answer.
 
 ### 3b. Silver and the shop
-- **You:** grab stray coins and purses, buy from the Steward (`E` beside him).
+- **You:** grab stray coins and purses, buy from the Steward (`E` beside him, or the **SHOP** chip in the top bar).
 - **On chain:** your silver is **cSILVER, an ERC-7984 confidential token**. Each day move mints that day's silver to your wallet (capped at 250 a day under encryption). The shop prices your order under encryption and burns it in one call, paid in full or not at all.
 - **Look for:** the Items drawer's "cSILVER in your wallet" line, read with your key, and the token's page on Etherscan.
 
@@ -112,7 +112,7 @@ Each step: what you do, what the contract does, and what to look for.
 | Your slate (vote) | `euint8` per seat, added homomorphically | nobody, ever | only the banished seat |
 | The banished guest's role | stays encrypted | nobody | revealed at game over |
 | Night blade, candles, Wards | encrypted inputs | nobody | only who died, or that the door held |
-| Relics, Lantern, Séance | encrypted results | the player who asked | nothing |
+| Relics, Lantern | encrypted results | the player who asked | nothing |
 | Red letter (recruit) | `ebool` | the one who got it | nothing; only its effect |
 | Your silver | **cSILVER, an ERC-7984 confidential token** (`euint64` balance) | you, with your key | nothing; the shop burns its price under encryption, all or nothing |
 
@@ -127,7 +127,8 @@ The full map with types is in the [README](README.md#fhe-map).
   - every verdict is the contract's, with a KMS proof;
   - `/?proof` re-checks all of it.
 
-  With friends, each human decrypts only their own letter with their own key.
+  With friends, each human decrypts only their own letter with their own key. The host's tab runs the castle, so it learns every role; each friend's tab gets only its own (a Hollow also gets their partners) until the game ends.
+- **Silver is reported by the browser** too. The contract caps it at 250 a day, which stops absurd claims but not a determined cheat (a side's whole kit costs less). The chain still enforces stock, one of each item, Hollow-only weapons and payment in full.
 - **Task scores come from the browser.** They set relic odds and fill the castle's bar, so a Keeper win by the bar is decided in the castle, not on chain. On `/?proof` those games show as **SEALED** (the contract never ended them, so their roles stay encrypted). Verdicts, deaths and the final roles of contract-ended games are on chain.
 - **Testnet speed.** Sealing a table takes about a minute. Solo nights resolve at once in the castle, and their proof lands in the background.
 - **Voice chat** is browser-to-browser (WebRTC, STUN only). On some strict networks two players may not hear each other; typing always works.
@@ -140,6 +141,7 @@ The full map with types is in the [README](README.md#fhe-map).
 2. Friends open the link, or choose ENTER THE CASTLE → **HAVE A ROOM CODE?** Each friend's own wallet is seated on chain.
 3. Bots fill every empty chair.
 4. Voice opens at the Round Table once two humans sit at it: hold `V` (or HOLD TO TALK), or flip the mic switch in the TABLE TALK header. In a solo game, voice stays off because bots can't hear.
+5. **To test it alone:** open the site in two browsers (or a normal and a private window), host in one, join the code from the other, and talk at the Round Table.
 
 ---
 
@@ -147,7 +149,7 @@ The full map with types is in the [README](README.md#fhe-map).
 
 | Where | What |
 |---|---|
-| `chain/contracts/Hollowmere.sol` | The game contract: deal, slates, nights, relics, Lantern, Séance, the shop, KMS-checked resolution |
+| `chain/contracts/Hollowmere.sol` | The game contract: deal, slates, nights, relics, Lantern, the shop, KMS-checked resolution |
 | `chain/contracts/HollowmereSilver.sol` | cSILVER, the castle's coins as an OpenZeppelin ERC-7984 confidential token |
 | `chain/test/` | Contract tests (41), including a fair-deal chi-square test and the token |
 | `app/src/engine.ts` | Game rules, shared by the castle and the bots |

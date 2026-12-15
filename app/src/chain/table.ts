@@ -135,12 +135,12 @@ export async function sealedDawn(s: Sealed): Promise<Set<number>> {
 export const sealedSearch = (s: Sealed, score: number) => s.seat.search(score)
 export const sealedRelic = (s: Sealed) => s.seat.myRelic()
 /** Your cSILVER balance (ERC-7984), read with your key. */
-export const sealedSilver = (s: Sealed) => s.seat.mySilver()
+export const sealedSilver = (s: Sealed, stale?: string) => s.seat.mySilver(stale)
+/** Your Séance over 1-2 guests (engine seats): 0 refused, 1 none of them Hollow, 2 at least one. */
+export const sealedSeance = (s: Sealed, guests: number[]) => s.seat.seance(guests.map(e => s.toChain(e)))
 /** Your Lantern relic, raised at a guest (engine seat). 0 no Lantern, 1 a Keeper, 2 Hollow. */
 export const sealedLantern = (s: Sealed, target: number) => s.seat.lantern(s.toChain(target))
 
-/** Your Séance over 1-3 guests (engine seats): 0 refused, 1 none of them Hollow, 2 at least one. */
-export const sealedSeance = (s: Sealed, guests: number[]) => s.seat.seance(guests.map(e => s.toChain(e)))
 
 /** After the game every role is publicly decryptable: the Chronicle reads the truth from the chain. */
 export async function sealedChronicle(s: Sealed) {

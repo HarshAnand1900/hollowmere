@@ -14,7 +14,7 @@ export const CHAT_MAX = 6
 export type FloodStation = 'sluice' | 'rope'
 /** The Flood's two stations, as far apart as the castle allows: the cellar cistern and the bell tower. */
 export const FLOOD_AT = { sluice: { area: 'cistern', label: 'the Cistern sluice' }, rope: { area: 'belltower', label: 'the Bell Tower rope' } } as const
-export const FLOOD_SECS = 45, FLOOD_COST = 40 // playtest: at 60 s with instant runners the Keepers held it 3 times out of 3
+export const FLOOD_SECS = 45, FLOOD_COST = 25 // review: 40 dropped the bar 56% to 17% in one miss. playtest: at 60 s with instant runners the Keepers held it 3 times out of 3
 
 /** Floors: 0 cellars, 1 ground, 2 upper, 3 tower. FLOOR_DAY[f] is the day that floor opens. */
 export const FLOOR_NAME = ['Cellars', 'Ground floor', 'Upper floor', 'Garret & Tower']
@@ -204,6 +204,7 @@ export class Game {
   milestone = 0 // kept for old saves: the bar no longer hands out rewards
   newMilestone = 0
   ghostEyes = false
+  pagesFit = false // the Library's torn pages name suspects once a game (play-test: every day it worked like a free Séance)
   coldSpot: number | null = null
   plan: { day: number; recruit?: number; altar?: { id: number; target: number }[] } = { day: 0 } // the Hollow bots' intent for tonight
   recruited = false // recruiting happens once per game
@@ -281,6 +282,22 @@ export class Game {
   shuffle<T>(xs: T[]): T[] { return xs.map(x => [this.rand(), x] as const).sort((a, b) => a[0] - b[0]).map(p => p[1]) }
   get you() { return this.players[this.seat] }
   /** The whole game as text (multiplayer: the host sends this to every seat). Roles are in it: the FHE contract is what will hide them. */
+  /** A friend's copy of the castle: other living guests' roles hidden (a Hollow still knows their partners) and the bots'
+   *  private plans dropped, so a friend's dev tools show no more than their letter. Roles are public once the game ends.
+   *  shortcut: a strike's doer and the bots' suspicion scores still ride along (the friend's screen needs them to see a
+   *  stab it witnesses); a fully per-seat state would need the engine split by viewer. */
+  forSeat(seat: number) {
+    const o = JSON.parse(this.save()) as { players: Player[]; plan: { day: number; recruit?: number }; recruitPick?: number | null }
+    if (this.phase === 'end') return JSON.stringify(o)
+    const hollow = o.players[seat]?.traitor
+    for (const p of o.players) if (p.alive && p.id !== seat && !(hollow && p.traitor)) p.traitor = false
+    // other people's own lens (their items, clues, what they know) is theirs alone: a Hollow friend's dagger would name them
+    const L = (o as unknown as { L: Record<string, unknown> }).L, blank = JSON.parse(JSON.stringify(newLens(), (_, v) => v instanceof Set ? { $set: [...v] } : v))
+    for (const h of Object.keys(L)) if (Number(h) !== seat) L[h] = blank
+    return JSON.stringify({ ...o, thoughts: [], mindKill: null, lean: {}, botch: {}, guards: {},
+      plan: { day: o.plan.day, ...(o.plan.recruit === seat ? { recruit: seat } : {}) }, // a red letter is only the one who gets it
+      recruitPick: o.recruitPick === undefined ? undefined : o.recruitPick === seat ? seat : null })
+  }
   save() { return JSON.stringify(this, (k, v) => k === 'rand' ? undefined : v instanceof Set ? { $set: [...v] } : v instanceof Map ? { $map: [...v] } : v) }
   static load(json: string): Game {
     const g = Object.create(Game.prototype) as Game
@@ -391,6 +408,11 @@ export class Game {
     if (i < 0 || !this.players[who]?.alive) return 0
     l.splice(i, 1); this.players[who].coins += PURSE
     return PURSE
+  }
+  /** Your Séance answer (sealed): whether either named guest is Hollow, decrypted for you alone. */
+  seanceRead(guests: number[], any: boolean) {
+    const names = guests.map(i => this.players[i].name).join(' and ')
+    this.note('Séance', [`You asked the spirits about ${names}. ${any ? 'The candle gutters: at least one of them is HOLLOW.' : 'The candle burns steady: none of them is Hollow.'} The question and the answer stayed sealed; only you can read them.`], 'clue')
   }
   /** Keeper relic: crack one lit candle on the altar. */
   split() {
@@ -519,7 +541,8 @@ export class Game {
     this.forecast = this.pick(['storm', 'lockdown', 'portrait', 'double', null] as Twist[])
     const lockedFloor = twist === 'lockdown' ? this.pick(floors) : null
     const usable = open.filter(r => ROOM_FLOOR[r] !== lockedFloor)
-    const candles = this.shuffle(usable).slice(0, CANDLES).map(room => ({ room, state: 'lit' as 'lit' | 'taken' | 'snuffed' }))
+    const hungry = this.logs.at(-1)?.quiet ? 2 : 0 // after a quiet night the altar hungers: more candles burn, so a good snuffer can't blank every night (sim: 2 snuffs a day quieted 64% of night ones)
+    const candles = this.shuffle(usable).slice(0, CANDLES + hungry).map(room => ({ room, state: 'lit' as 'lit' | 'taken' | 'snuffed' }))
     const visits: Room[][] = this.players.map(() => [])
     for (const p of this.bots) {
       // Traitors drift toward the rooms where ritual candles burn
@@ -700,12 +723,14 @@ export class Game {
     const bots = this.bots, t = bots.filter(p => p.traitor), f = bots.filter(p => !p.traitor)
     switch (room) {
       case 'library':
-        if (t.length && f.length >= 2 && this.rand() < 0.6) {
-          const tr = this.pick(t)
-          const three = this.shuffle([tr, ...this.shuffle(bots.filter(p => p.id !== tr.id)).slice(0, 2)])
+        if (!this.pagesFit && t.length && f.length >= 3 && this.rand() < 0.5) {
+          this.pagesFit = true
+          // old pages lie one time in three: then all three names are Keepers
+          const tr = this.rand() < 2 / 3 ? this.pick(t) : null
+          const three = this.shuffle(tr ? [tr, ...this.shuffle(bots.filter(p => p.id !== tr.id)).slice(0, 2)] : this.shuffle(f).slice(0, 3))
           three.forEach(p => names.push(p.id))
-          L.push(`The ledger pages fit: “${three.map(p => p.name).join(', ')}”. At least one of them is Hollow.`)
-        } else { L.push('The torn pages are blank stubs. Nothing today.'); fx = 'nothing' }
+          L.push(`The ledger pages fit: “${three.map(p => p.name).join(', ')}”. One of them may be Hollow. (Old pages lie about one time in three.)`)
+        } else { coins(6, 14); L.push(`The torn pages are blank stubs, but a gold seal was pressed in one: +${n} gold for the castle’s bar.`) }
         break
       case 'gallery': {
         coins(8, 20)
@@ -771,7 +796,7 @@ export class Game {
       case 'wine': {
         const r = this.rand()
         if (r < 0.4) { coins(15, 30); L.push(`A forgotten stash between the casks: +${n} gold for the castle’s bar.`) }
-        else if (trace && r < 0.8) { const p = this.pick(vis.filter(v => v.traitor)); names.push(p.id); L.push(`A pot of black wax hidden behind a cask. ${p.name}’s glove lies beside it.`) }
+        else if (trace && r < 0.8) { const p = this.pick(vis); names.push(p.id); L.push(`A pot of black wax hidden behind a cask: a Hollow came here today. ${p.name}’s glove lies nearby, but ${p.name} was only one of the guests down here.`) } // anyone who stood here: a straight name was a free unmasking
         else { L.push('Empty casks and cobwebs.'); fx = 'nothing' }
         break
       }
@@ -916,11 +941,7 @@ export class Game {
     this.items.relicLantern = false
     this.note('Lantern', [`The contract held your Lantern to ${this.players[target].name}: ${hollow ? 'HOLLOW' : 'a Keeper'}. Nobody else can read it.`], 'item')
   }
-  /** Your Séance answer (sealed): whether any of the named guests is Hollow, decrypted for you alone. */
-  seanceRead(guests: number[], any: boolean) {
-    const names = guests.map(i => this.players[i].name).join(', ')
-    this.note('Séance', [`You asked the spirits about ${names}. ${any ? 'The candle gutters: at least one of them is HOLLOW.' : 'The candle burns steady: none of them is Hollow.'} The question and the answer stayed sealed; only you can read them.`], 'clue')
-  }
+
   /** A relic the contract drew for you under encryption (sealed games): 1 Ward, 2 Vote Seal, 3 Lantern, 4 Silver. */
   relic(kind: number): Finding | null {
     const y = this.you, room = 'Sealed relic'
@@ -957,6 +978,10 @@ export class Game {
       this.log.visits[b.id] = this.log.slots[b.id].filter((r): r is Room => r !== null)
     }
     while (this.bell < rung) this.ringBell()
+    if (rung < BELLS) { // play-test: hurrying to the table cancelled the bells the Hollow work at, so nights went quiet; the Hollow keep a fair share of that lost time
+      const hol = this.bots.filter(p => p.alive && p.traitor).length, odds = (1 - (1 - TAKE * 0.6) ** hol) * (BELLS - rung) / BELLS
+      for (const c of this.log.candles) if (c.state === 'lit' && this.rand() < odds) { c.state = 'taken'; c.bell = Math.max(0, rung - 1) }
+    }
     if (this.silenced !== null && this.isHuman(this.silenced)) this.L[this.silenced].acted = true // silenced: no move today
     this.alibis()
     this.log.talk = this.speakUp()
@@ -996,7 +1021,7 @@ export class Game {
       if (!v.length) continue
       const hol = v.filter(p => p.traitor), kee = v.filter(p => !p.traitor)
       // a careful Hollow takes a candle when the room is empty of Keepers; a crowd makes them hesitate
-      const take = 1 - (1 - TAKE * (kee.length ? 0.75 : 1.3)) ** hol.length, snuff = 1 - (1 - SNUFF) ** kee.length
+            const take = 1 - (1 - TAKE * (kee.length ? 0.75 : 1.3)) ** hol.length, snuff = 1 - (1 - SNUFF) ** kee.length
       const r = this.rand()
       if (r < take * (1 - snuff / 2)) c.state = 'taken'
       else if (r < take + snuff) c.state = 'snuffed'
@@ -1017,9 +1042,9 @@ export class Game {
   strikes: { day: number; bell: number; room: Room | null; victim: number; how: 'stabbed' | 'poisoned' | 'shielded' | 'saved' }[] = []
   private botsAct(b: number) {
     const bots = (room: Room) => this.at(room, b).filter(id => !this.isHuman(id))
-    for (const c of [...this.log.strays ?? []]) { const w = bots(c.room); if (w.length && this.rand() < 0.3) this.stray(c.id, this.pick(w)) } // the same loose coins you can find
+    for (const c of [...this.log.strays ?? []]) { const w = bots(c.room); if (w.length && this.rand() < 0.55) this.stray(c.id, this.pick(w)) } // the same loose coins you can find
     for (const p of this.bots) if (p.alive && p.traitor && this.log.strays?.length && this.rand() < 0.3) this.stray(this.pick(this.log.strays).id, p.id) // the Hollow only fake their tasks: spare time to hunt coins
-    for (const room of [...this.log.purses ?? []]) { const w = bots(room); if (w.length && this.rand() < 0.25) this.purse(room, this.pick(w)) }
+    for (const room of [...this.log.purses ?? []]) { const w = bots(room); if (w.length && this.rand() < 0.45) this.purse(room, this.pick(w)) } // econ sim: at 0.3/0.25 a Keeper bot rarely reached a 20-silver shield
     if (this.poisonedAt && b > this.poisonedBell) for (const k of bots(this.poisonedAt)) if (!this.players[k].traitor && this.rand() < 0.6) {
       if (this.drink(this.poisonedAt, k)) break
     }
@@ -1377,7 +1402,9 @@ export class Game {
       // "I was in the Kitchen at bell 2": a Keeper only says it if true; a Hollow's goes on record, so a ledger can catch it
       const own = spokenAlibi(say), fib = own && this.log.slots[b.id][own.bell] !== own.room
       if (x && !invents && !(fib && !b.traitor) && own) this.claims.push({ day: this.day, who: b.id, about: b.id, room: own.room, bell: own.bell, truth: !fib })
-      if (x && !invents && !(fib && !b.traitor) && o.say.length <= 260 && (say.includes(t.name.toLowerCase()) || (this.isHuman(t.id) && /\byou\b/.test(say))) && (!x.strong || x.target === t.id))
+      // play-test: one guest echoed another word for word, and a bare "You?" read as a name: both keep the drafted line
+      const flat = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, ''), echo = this.log.talk.some(y => y !== x && flat(y.text) === flat(o.say))
+      if (x && !invents && !echo && o.say.trim().length >= 15 && !(fib && !b.traitor) && o.say.length <= 260 && (say.includes(t.name.toLowerCase()) || (this.isHuman(t.id) && /\byou\b/.test(say))) && (!x.strong || x.target === t.id))
         Object.assign(x, { text: o.say, target: t.id, ai: true })
       if (!b.traitor) this.sus[b.id][t.id] += 0.5
       this.reason[b.id] = t.id // asked 'who do you suspect?', they say what they just argued
@@ -1832,7 +1859,7 @@ export class Game {
     this.flood = null
     const lost = Math.min(this.hoard, FLOOD_COST)
     this.hoard -= lost
-    this.note('The Flood', [`Nobody reached ${(['sluice', 'rope'] as const).filter(s => !f.fixed.includes(s)).map(s => FLOOD_AT[s].label).join(' or ')} in time. The strongroom flooded: the Hoard lost ${lost} coins.`], 'clue')
+    this.note('The Flood', [`Nobody reached ${(['sluice', 'rope'] as const).filter(s => !f.fixed.includes(s)).map(s => FLOOD_AT[s].label).join(' or ')} in time. The strongroom flooded: the Hoard lost ${lost} gold off the castle’s bar. Your silver is untouched.`], 'clue')
     return 'flooded'
   }
 

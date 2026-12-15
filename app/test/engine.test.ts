@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Game, openRooms, CHAPTERS, BELLS, ROOM_NAME, spokenAlibi } from '../src/engine.ts'
+import { Game, openRooms, CHAPTERS, BELLS, ROOM_NAME, spokenAlibi, FLOOD_COST } from '../src/engine.ts'
 
 /** Plays one full game with "you" acting at random. Returns the finished game. */
 export function play(seed: number, check = true, chapter = 2, seats?: number) {
@@ -471,7 +471,7 @@ test('the Flood: only a Hollow starts it, once a day; both stations in time hold
   assert.equal(g.startFlood(4, 100), true)
   g.fixFlood('rope', 120)
   assert.equal(g.tickFlood(161), 'flooded')
-  assert.equal(g.hoard, 60)
+  assert.equal(g.hoard, 100 - FLOOD_COST)
   assert.match(g.findings[0].lines[0], /Cistern sluice/)
   assert.equal(g.tickFlood(170), 'none')
 })
@@ -748,4 +748,17 @@ test('where you stood when each bell rang goes into your bell record', () => {
   const g = new Game(2, { seats: 8, chapter: 1 }); g.start('keeper'); g.beginDay(); if (g.phase === 'mission') g.mission(2)
   g.stood(0, 'kitchen'); g.stood(1, null)
   assert.equal(g.log.slots[g.seat][0], 'kitchen'); assert.equal(g.log.slots[g.seat][1], null)
+})
+
+test("a friend's copy hides the other living guests' roles; a Hollow still sees partners; all open at the end", () => {
+  for (let seed = 1; seed < 40; seed++) {
+    const g = new Game(seed, { seats: 9 }); const b = g.join('Bea')!; g.start()
+    const view = (s: number) => (JSON.parse(g.forSeat(s)).players as { traitor: boolean }[]).map(p => p.traitor)
+    const v = view(b), me = g.players[b].traitor
+    g.players.forEach((p, i) => assert.equal(v[i], i === b || me ? p.traitor : false, `seed ${seed} seat ${i}`))
+    assert.equal(Game.load(g.forSeat(b)).players.length, g.players.length) // the friend's tab can load it
+    g.L[0].items.seal = true; assert.equal(JSON.parse(g.forSeat(b)).L[0].items.seal, false, 'another person’s items stay theirs')
+    g.phase = 'end'
+    assert.deepEqual(view(b), g.players.map(p => p.traitor))
+  }
 })

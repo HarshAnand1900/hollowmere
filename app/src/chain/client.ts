@@ -152,18 +152,22 @@ export class Seat {
   }
   /** Your Séance, once a game: does any of these 1-3 seats hold a Hollow? 0 refused, 1 no, 2 yes. The question
    *  goes encrypted from this tab and the answer is decrypted with your key only. */
+
+  /** The relic in your pocket now (a Ward that turned a blade is gone). */
+  /** The Séance: 1-2 seats as an encrypted mask; the answer (0 refused, 1 none Hollow, 2 at least one) is for your key only. */
   async seance(seats: number[]) {
     const e = await this.encrypt([['16', seats.reduce((m, i) => m | (1 << i), 0)]])
     await (await this.c.seance(this.id, e.handles[0], e.inputProof)).wait()
     const h = await this.c.spiritHandle(this.id, await this.seatOf())
     return Number((await this.decrypt([h]))[h] ?? 0)
   }
-  /** The relic in your pocket now (a Ward that turned a blade is gone). */
   /** Your cSILVER (ERC-7984) balance, decrypted with your key; null on a contract without the token. */
-  async mySilver() {
+  /** Your cSILVER, with its handle: every day's mint and burn makes a new handle, so the same one back means a stale read. */
+  async mySilver(stale?: string) {
     if (!this.info.silver) return null
     const h: string = await new ethers.Contract(this.info.silver, ['function confidentialBalanceOf(address) view returns (bytes32)'], this.c.runner).confidentialBalanceOf(this.address)
-    return h === ethers.ZeroHash ? 0 : Number((await this.decrypt([h], this.info.silver))[h] ?? 0)
+    if (stale && h === stale) throw new Error('stale cSILVER handle')
+    return { h, n: h === ethers.ZeroHash ? 0 : Number((await this.decrypt([h], this.info.silver))[h] ?? 0) }
   }
   async myRelic() { const h = await this.c.relicHandle(this.id, await this.seatOf()); return Number((await this.decrypt([h]))[h] ?? 0) }
 

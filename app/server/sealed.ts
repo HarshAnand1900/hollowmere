@@ -8,7 +8,7 @@ import { Seat, type ChainInfo, type DayMove, type NightMove, type Stage } from '
 import { fund } from '../src/chain/fund.ts'
 
 type Job = { op: string; p: Promise<unknown>; stages: Stage[]; out?: { ok: true; v: unknown } | { ok: false; e: Error } }
-type Table = { bots: Map<number, Seat>; humans: string[]; n: number; busy: Promise<unknown>; job?: Job }
+type Table = { bots: Map<number, Seat>; humans: string[]; n: number; busy: Promise<unknown>; job?: Job; drop?: ReturnType<typeof setTimeout> }
 const tables = new Map<string, Table>()
 const INFO = 'public/chain.json'
 const opened: number[] = [] // when each sealed table was opened in the last hour
@@ -41,11 +41,11 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
       // each table costs the deployer real gas: on a public host, SEALED_PER_HOUR caps it
       const hour = Date.now() - 3600_000; while (opened.length && opened[0] < hour) opened.shift()
       if (opened.length >= Number(process.env.SEALED_PER_HOUR || 1e9)) return send(429, { error: 'Too many sealed tables this hour. Try again later.' })
-      opened.push(Date.now())
       // every person at the table (you, plus friends in a room): their addresses only, their keys stay in their own browsers
       const humans = (Array.isArray(b.humans) ? b.humans : [b.human]).map(String), n = Number(b.n), hollow = Number(b.hollow), need = Number(b.need)
       if (!humans.length || !humans.every(h => ethers.isAddress(h)) || new Set(humans.map(h => h.toLowerCase())).size !== humans.length || humans.length >= n
         || !(n >= 5 && n <= 12) || !(hollow >= 1 && hollow * 2 < n) || !(need >= 1 && need <= 20)) return send(400)
+      opened.push(Date.now()) // only a valid table counts, so junk requests can't spend the hour's allowance
       const order = [...Array(n).keys()].sort(() => Math.random() - 0.5), humanSeats = humans.map((_, i) => order[i]) // where each person sits is dealt too
       const ws = [...Array(n)].map(() => ethers.Wallet.createRandom().connect(p) as unknown as ethers.Wallet)
       // one deployer wallet funds every table: queue the funding so two tables opening at once don't fight over its nonce
@@ -125,7 +125,11 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
       if (!job.out.ok) throw job.out.e
       return send(200, job.out.v as object)
     }
-    if (op === 'chronicle') return send(200, { roles: await run(() => t.bots.values().next().value!.chronicle(t.n)) })
+    if (op === 'chronicle') { // the game is over: every tab at the table may still ask for an hour, then the server forgets it
+      const roles = await run(() => t.bots.values().next().value!.chronicle(t.n))
+      t.drop ??= setTimeout(() => tables.delete(`${ci.hollowmere}:${b.id}`), 3600_000)
+      return send(200, { roles })
+    }
     return send(404)
   } catch (e) {
     console.warn('[sealed]', (e as Error).message?.slice(0, 300))
