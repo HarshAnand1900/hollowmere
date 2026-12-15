@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <!-- Hollowmere crest: a castle tower, a lit window, a candle flame on top, the red wax seal at its foot -->
+  <rect x="0" y="0" width="16" height="16" fill="#120e18"/>
+  <rect x="7" y="0" width="2" height="1" fill="#ffe08a"/><rect x="6" y="1" width="4" height="2" fill="#f2a83a"/><rect x="7" y="2" width="2" height="1" fill="#fff4c2"/>
+  <rect x="4" y="3" width="2" height="2" fill="#c9a35a"/><rect x="7" y="3" width="2" height="2" fill="#c9a35a"/><rect x="10" y="3" width="2" height="2" fill="#c9a35a"/>
+  <rect x="4" y="5" width="8" height="9" fill="#c9a35a"/><rect x="4" y="5" width="1" height="9" fill="#e8c878"/><rect x="11" y="5" width="1" height="9" fill="#8a6a32"/>
+  <rect x="7" y="7" width="2" height="3" fill="#ffd25e"/><rect x="7" y="7" width="2" height="1" fill="#fff4c2"/>
+  <rect x="6" y="11" width="4" height="3" fill="#3a2a1a"/>
+  <rect x="2" y="14" width="12" height="2" fill="#5a4630"/>
+  <rect x="10" y="10" width="5" height="5" fill="#a3192e"/><rect x="11" y="11" width="3" height="3" fill="#d8344a"/><rect x="12" y="12" width="1" height="1" fill="#ffd0d6"/>
+</svg>

@@ -3,12 +3,13 @@
  *  the contract's ACL enforces it, so the AI players can't peek at yours. */
 import type { Connect } from 'vite'
 import { readFileSync, existsSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { ethers } from 'ethers'
 import { Seat, type ChainInfo, type DayMove, type NightMove, type Stage } from '../src/chain/client.ts'
 import { fund } from '../src/chain/fund.ts'
 
 type Job = { op: string; p: Promise<unknown>; stages: Stage[]; out?: { ok: true; v: unknown } | { ok: false; e: Error } }
-type Table = { bots: Map<number, Seat>; humans: string[]; n: number; busy: Promise<unknown>; job?: Job; drop?: ReturnType<typeof setTimeout> }
+type Table = { bots: Map<number, Seat>; humans: string[]; n: number; busy: Promise<unknown>; secret: string; job?: Job; drop?: ReturnType<typeof setTimeout> }
 const tables = new Map<string, Table>()
 const INFO = 'public/chain.json'
 const opened: number[] = [] // when each sealed table was opened in the last hour
@@ -63,11 +64,13 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
       const roles: Record<number, boolean> = {}
       await Promise.all([...bots].map(async ([i, s]) => { roles[i] = await s.myRole() }))
       const key = `${ci.hollowmere}:${id}`
-      tables.set(key, { bots, humans, n, busy: Promise.resolve() })
-      return send(200, { id: String(id), seats, humanSeats, botRoles: roles, contract: ci.hollowmere })
+      const secret = randomBytes(16).toString('hex') // break-test: game ids are public, so a stranger could drive these bots; only the opener gets this
+      tables.set(key, { bots, humans, n, busy: Promise.resolve(), secret })
+      return send(200, { id: String(id), seats, humanSeats, botRoles: roles, contract: ci.hollowmere, key: secret })
     }
     const t = tables.get(`${ci.hollowmere}:${b.id}`)
     if (!t) return send(404)
+    if (op !== 'chronicle' && b.key !== t.secret) return send(403) // the chronicle only opens what the contract already made public
     const run = <T>(f: () => Promise<T>) => (t.busy = t.busy.then(f, f)) as Promise<T> // one chain step at a time per table
     if (op === 'dawn') { // the bots' room searches for the day, early, so the castle knows each bot's Ward by nightfall
       const job = t.job?.op === 'dawn' && !t.job.out ? t.job : (t.job = { op, stages: [], p: run(async () => {

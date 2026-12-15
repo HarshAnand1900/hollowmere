@@ -136,7 +136,7 @@ function run<K extends keyof Game>(op: K, ...args: Parameters<Fn<K>>): ReturnTyp
 // ---------------------------------------------------------------- resume after a reload, and the returning guest's record
 // shortcut: a solo game is kept only while it is day (explore); a reload during the Round Table or the night of a sealed
 // game comes back at that morning's last save, and moves already sealed on chain stand. Keep per-phase saves if that bites.
-type Kept = { t: number; g: string; dayLeft: number; altar: number; log: string[]; sealed: { id: string; contract: string; chainOf: number[]; own: boolean } | null }
+type Kept = { t: number; g: string; dayLeft: number; altar: number; log: string[]; sealed: { id: string; contract: string; chainOf: number[]; own: boolean; key?: string } | null }
 let keepT = 0
 function keepSoon() {
   if (keepT) return
@@ -145,7 +145,7 @@ function keepSoon() {
     if (g.phase === 'end') { localStorage.removeItem('hm.resume'); return }
     if (g.phase !== 'explore' || sealing) return
     const t = sealedT, k: Kept = { t: Date.now(), g: g.save(), dayLeft, altar: altarToday, log: sealedLog.slice(-40),
-      sealed: t ? { id: t.id, contract: t.contract, chainOf: t.chainOf, own: playMode === 'own' } : null }
+      sealed: t ? { id: t.id, contract: t.contract, chainOf: t.chainOf, own: playMode === 'own', key: t.key } : null }
     localStorage.setItem('hm.resume', JSON.stringify(k))
   }, 800)
 }
@@ -252,7 +252,7 @@ async function resumeGame() {
       playMode = k.sealed.own ? 'own' : 'quick'
       toast('Reopening your seat on chain…')
       const t = await joinSealed(k.sealed.id, k.sealed.contract, k.sealed.chainOf, n.seat, k.sealed.own ? ownSigner : null)
-      t.dealt = n.players.map(p => p.traitor); sealedT = t; sealedLog.push(...k.log, `Game #${t.id}: you came back to your seat after a reload.`)
+      t.dealt = n.players.map(p => p.traitor); t.key = k.sealed.key; sealedT = t; sealedLog.push(...k.log, `Game #${t.id}: you came back to your seat after a reload.`)
     }
     g = n; dayLeft = k.dayLeft; altarToday = k.altar
     scene.actors.clear(); sheet = null; $('sheet').classList.remove('entering'); stage = ''
@@ -262,6 +262,22 @@ async function resumeGame() {
 let shareT = 0
 // the Séance: earned by a perfect Dungeon séance (once a game, sealed games), asked in the Dungeon and answered in your notes, so no table timer cuts it off
 let seanceHeld = false, seancePicks = new Set<number>(), seanceFrom: Sheet | null = null
+/** Makes `live` look like `next` while keeping every node that did not change (so images don't reload and pops don't replay). */
+function morph(live: Element, next: Element, root = true) {
+  if (!root) { // the container itself keeps its own id and class
+    for (const { name } of [...live.attributes]) if (!next.hasAttribute(name)) live.removeAttribute(name)
+    for (const { name, value } of [...next.attributes]) if (live.getAttribute(name) !== value) live.setAttribute(name, value)
+  }
+  const a = [...live.childNodes], b = [...next.childNodes]
+  b.forEach((n, i) => {
+    const o = a[i]
+    if (!o) return live.appendChild(n)
+    if (o.nodeType === 3 && n.nodeType === 3) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return }
+    if (o instanceof Element && n instanceof Element && o.tagName === n.tagName && o.tagName !== 'CANVAS' && o.tagName !== 'VIDEO') { if (o.outerHTML !== n.outerHTML) morph(o, n, false); return }
+    live.replaceChild(n, o)
+  })
+  for (const o of a.slice(b.length)) o.remove()
+}
 const feedHtml = new WeakMap<Element, string>() // each chat line's markup as built, to tell a new line from a changed feed
 function share() {
   if (!mp?.host || shareT) return
@@ -1994,9 +2010,15 @@ function render(force = false) {
   paperK = html ? el.dataset.k ?? '' : ''
   const sayBox = document.getElementById('say') as HTMLInputElement | null, sayKeep = sayBox?.value ?? '', sayHad = sayFocus || document.activeElement === sayBox, caret = sayBox?.selectionStart ?? null
   sayFocus = false
-  if (force || inner.dataset.html !== html) {
+  if (!force && inner.dataset.html !== html && html && (el.dataset.k === 'murmurs' || el.dataset.k === 'slate') && inner.dataset.k === el.dataset.k) {
+    // the table, redrawn: patch only what changed (play-test: every chat line rebuilt ~30 portraits, so the whole panel flickered)
+    const f0 = document.getElementById('feed'), was = f0?.scrollTop, n0 = f0?.children.length ?? 0
+    const t = document.createElement('div'); t.innerHTML = html; morph(inner, t); inner.dataset.html = html; placeTable()
+    const f = document.getElementById('feed')
+    if (f) { const add = f.children.length - n0; for (const c of [...f.children].slice(n0)) c.classList.add('new'); if (was !== undefined) f.scrollTop = was; if (add > 0 || f0 !== f) f.scrollTo({ top: f.scrollHeight }) }
+  } else if (force || inner.dataset.html !== html) {
     const old = document.getElementById('feed'), was = old?.scrollTop
-    inner.innerHTML = html; inner.dataset.html = html; placeTable()
+    inner.innerHTML = html; inner.dataset.html = html; inner.dataset.k = el.dataset.k ?? ''; placeTable()
     let f = document.getElementById('feed'), added = 0
     // a new line keeps the chat as it was and only adds to it: rebuilding every bubble replayed its pop and reloaded every face (the flicker)
     const n = f ? [...f.children] : []
@@ -2469,7 +2491,7 @@ function titleHTML(panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) 
   const chron = [['DAY 2', 'Lena stood at the Kitchen task a whole bell. The bar did not move.'], ['NIGHT 2', 'Three candles burned on the Turret altar. The Hollow chose Theo.'],
     ['THE SLATE', 'Five chalked Theo. Theo was banished.'], ['THE TRUTH', 'Theo was a Keeper. Lena was Hollow all along.']]
   return `<div class="titlescr">
-    <header class="tbar"><b class="tlogo">${ico('candle', 16)} HOLLOWMERE</b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button><a href="/?guide">GUIDE</a><a href="/?proof">PROOF</a><a href="/?judge">JUDGES</a></nav></header>
+    <header class="tbar"><b class="tlogo"><img src="/logo.svg" alt="" width="32" height="32"><span><b>HOLLOW<i>MERE</i></b><small>A SEALED CASTLE · ZAMA FHE</small></span></b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button><a href="/?guide">GUIDE</a><a href="/?proof">PROOF</a><a href="/?judge">JUDGES</a></nav></header>
     <p class="phonenote">Best on a computer. On a phone: drag to walk, tap to act, tap a room on the map to go there.</p>
     <section class="thero">
       <div class="tmenu">${panel === 'setup' ? setupHTML() : panel === 'mode' ? modeHTML() : panel === 'guest' ? guestHTML() : panel === 'room' ? roomHTML() : panel === 'lobby' && known() ? lobbyHTML() : hero}</div>

@@ -1,6 +1,5 @@
 /** The public pages (?judge, ?guide, ?proof, ?verify=ID): one shell, switched in place without reloading the castle.
  *  Links inside a page change the URL with history.pushState, so Back and Forward work and nothing flashes the landing page. */
-import { ico } from './icons.ts'
 
 const PAGES = ['judge', 'guide', 'proof', 'verify'] as const
 type Page = typeof PAGES[number]
@@ -10,7 +9,7 @@ export function shell(on: Page, body: string) {
   document.querySelector('.verify')?.remove()
   const el = document.createElement('div'); el.className = 'verify'
   const tab = (k: Page, t: string) => `<a href="/?${k}" class="${on === k ? 'on' : ''}">${t}</a>`
-  el.innerHTML = `<header class="vbar"><a class="vlogo" href="/">${ico('candle', 16)} HOLLOWMERE</a>
+  el.innerHTML = `<header class="vbar"><a class="vlogo" href="/"><img src="/logo.svg" alt="" width="28" height="28"><span><b>HOLLOW<i>MERE</i></b></span></a>
     <div class="vlinks">${tab('guide', 'HOW TO PLAY')}${tab('judge', 'JUDGE GUIDE')}${tab('proof', 'EVERY GAME')}<a class="btn" href="/">PLAY</a></div></header>
     <main class="vbox">${body}</main>`
   document.body.appendChild(el); document.body.classList.add('pub')

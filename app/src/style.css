@@ -1478,3 +1478,13 @@ kbd { font: .62rem var(--px); color: var(--ink); background: var(--panel-2); pad
     radial-gradient(ellipse 40% 60% at 0% 60%, #f2c14e12, transparent 70%),
     radial-gradient(ellipse 40% 60% at 100% 40%, #f2c14e12, transparent 70%),
     linear-gradient(180deg, #0b0a13, #0f0c16 50%, #0b0a13); }
+/* the crest logo (play-test: the candle and plain word read small) */
+.tlogo, .vlogo { display: flex; align-items: center; gap: 12px; }
+.tlogo img, .vlogo img { image-rendering: pixelated; box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--bronze), 0 0 18px #f2c14e55; animation: crest 3s steps(3) infinite; }
+.tlogo span, .vlogo span { display: grid; font: 700 1.25rem var(--px); letter-spacing: .18em; color: var(--gold); text-shadow: 2px 2px 0 #000, 0 0 14px #f2c14e44; line-height: 1; }
+.vlogo span { font-size: 1rem; }
+.tlogo b, .vlogo b { font: inherit; white-space: nowrap; } .tlogo i, .vlogo i { font-style: normal; color: var(--ink); }
+.tlogo small { margin-top: 6px; font: 700 .48rem var(--px); letter-spacing: .24em; color: var(--muted); text-shadow: 1px 1px 0 #000; }
+@keyframes crest { 50% { box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--bronze), 0 0 26px #f2c14e88; } }
+@media (max-width: 640px) { .tlogo small { display: none; } .tlogo span { font-size: 1rem; } }
+

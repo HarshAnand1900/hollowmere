@@ -294,6 +294,20 @@ export class Game {
     // other people's own lens (their items, clues, what they know) is theirs alone: a Hollow friend's dagger would name them
     const L = (o as unknown as { L: Record<string, unknown> }).L, blank = JSON.parse(JSON.stringify(newLens(), (_, v) => v instanceof Set ? { $set: [...v] } : v))
     for (const h of Object.keys(L)) if (Number(h) !== seat) L[h] = blank
+    // break-test: these named or hinted at the Hollow in a friend's copy (only the host's tab runs the engine, so blanks are safe)
+    const x = o as unknown as Record<string, any>, own = (r: Record<string, unknown> | unknown[]) => Object.fromEntries(Object.entries(r ?? {}).filter(([k]) => Number(k) === seat))
+    const anon = (v: Record<string, number | null> = {}) => { // the count stays (the reveal draws it), who chalked whom does not: values sorted onto seats in order
+      const ks = Object.keys(v).filter(k => Number(k) !== seat).sort((a, b) => +a - +b), vs = ks.map(k => v[k]).sort((a, b) => (a ?? -1) - (b ?? -1))
+      return { ...Object.fromEntries(ks.map((k, i) => [k, vs[i]])), ...(seat in v ? { [seat]: v[seat] } : {}) }
+    }
+    const mine = (lg: Record<string, any>) => { if (!lg) return lg; lg.votes = anon(lg.votes); if (!hollow) lg.marked = null; for (const c of lg.candles ?? []) if (c.held !== seat) delete c.held; return lg }
+    x.logs = (x.logs ?? []).map(mine); if (x.log) x.log = mine(x.log)
+    if (!hollow) { x.sigil = { $map: [] }; x.botKitBy = { dagger: -1, vial: -1 }; x.botKit = { dagger: false, vial: false }; x.planted = [] }
+    x.sus = (x.sus ?? []).map((r: number[] | null) => r && r.map(() => 0)); x.reason = (x.reason ?? []).map(() => null)
+    for (const k of ['buys', 'drops', 'chainBag', 'nightIn']) x[k] = own(x[k])
+    x.hatches = (x.hatches ?? []).filter((h: { by: number; of: number }) => h.by === seat || h.of === seat)
+    if (x.letter && x.letter.to !== seat && !hollow) x.letter = null; else if (x.letter && !hollow) x.letter.writer = null
+    x.rs = 1 // the dice: a seeded generator's state could be rolled back to the deal
     return JSON.stringify({ ...o, thoughts: [], mindKill: null, lean: {}, botch: {}, guards: {},
       plan: { day: o.plan.day, ...(o.plan.recruit === seat ? { recruit: seat } : {}) }, // a red letter is only the one who gets it
       recruitPick: o.recruitPick === undefined ? undefined : o.recruitPick === seat ? seat : null })

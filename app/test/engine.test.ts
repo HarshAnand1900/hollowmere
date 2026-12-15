@@ -758,6 +758,7 @@ test("a friend's copy hides the other living guests' roles; a Hollow still sees 
     g.players.forEach((p, i) => assert.equal(v[i], i === b || me ? p.traitor : false, `seed ${seed} seat ${i}`))
     assert.equal(Game.load(g.forSeat(b)).players.length, g.players.length) // the friend's tab can load it
     g.L[0].items.seal = true; assert.equal(JSON.parse(g.forSeat(b)).L[0].items.seal, false, 'another person’s items stay theirs')
+    { const c = JSON.parse(g.forSeat(b)); if (!g.players[b].traitor) assert.deepEqual(c.sigil, { $map: [] }, 'no sigils keyed by Hollow seats'); assert.ok(c.sus.every((r: number[] | null) => !r || r.every(v => v === 0)), 'no suspicion rows'); assert.equal(c.rs, 1, 'no dice state') }
     g.phase = 'end'
     assert.deepEqual(view(b), g.players.map(p => p.traitor))
   }

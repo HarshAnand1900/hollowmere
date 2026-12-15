@@ -15,6 +15,7 @@ export type Sealed = {
   dealt: (boolean | undefined)[] // by engine id: yours decrypted here, each bot's by its own wallet on the server; friends' arrive from their tabs
   mates: number[] // your partners if Hollow (engine ids), decrypted with your key
   log: string[] // what happened on chain, for the seal panel
+  key?: string // the server's secret for this table: only the tab that opened it may drive its bots
 }
 
 /** Your seat's wallet. Quick play: a key made in this browser. Your own wallet: a session key you sign for once
@@ -77,12 +78,12 @@ export async function openSealed(n: number, hollow: number, need: number, note: 
   const wallet = await tabWallet(own)
   note(own ? `You signed once: a session key from your wallet (${wallet.address.slice(0, 6)}…) plays every sealed move, no pop-ups.` : 'Your wallet is made in this tab. Its key never leaves it.')
   const humans = [0, ...friends.keys()]
-  const t = await post<{ id: string; seats: string[]; humanSeats: number[]; botRoles: Record<number, boolean>; contract: string }>('new', { humans: [wallet.address, ...friends.values()], n, hollow, need })
+  const t = await post<{ id: string; seats: string[]; humanSeats: number[]; botRoles: Record<number, boolean>; contract: string; key: string }>('new', { humans: [wallet.address, ...friends.values()], n, hollow, need })
   note(`Game #${t.id} created. ${n} wallets seated${friends.size ? `, ${friends.size + 1} of them people` : ''}; the contract dealt the roles with encrypted randomness.`)
   const chainOf = mapping(n, humans, t.humanSeats), me = await mySeat(info, wallet, t.id, chainOf, 0)
   note(`You decrypted your own role with your key (user decryption, EIP-712 signed). No other seat can.`)
   const dealt = [...Array(n)].map((_, e) => e === 0 ? me.mine : friends.has(e) ? undefined : !!t.botRoles[chainOf[e]])
-  return { seat: me.seat, id: t.id, n, contract: t.contract, toChain: me.toChain, toEngine: me.toEngine, chainOf, dealt, mates: me.mates, log: [] }
+  return { seat: me.seat, id: t.id, n, contract: t.contract, toChain: me.toChain, toEngine: me.toEngine, chainOf, dealt, mates: me.mates, log: [], key: t.key }
 }
 
 /** A friend's tab: the host sealed the table with this tab's address; open your own seat and decrypt your own letter. */
@@ -111,7 +112,7 @@ export async function sealedDay(s: Sealed, mine: DayMove | null, bots: Record<nu
   const moves = Object.fromEntries(Object.entries(bots).map(([e, m]) => [s.toChain(+e), { ...m, slate: slot(s, m.slate) }]))
   const track = tracker(progress)
   const [r] = await Promise.all([
-    post<DayResult>('day', { id: s.id, moves }, track.server),
+    post<DayResult>('day', { id: s.id, key: s.key, moves }, track.server),
     mine ? s.seat.sendDay({ ...mine, slate: slot(s, mine.slate) }).then(track.mine) : track.mine(),
   ])
   return { ...r, banished: r.banished === null ? null : s.toEngine(r.banished) }
@@ -121,13 +122,13 @@ export async function sealedNight(s: Sealed, mine: NightMove | null, bots: Recor
   const fix = (m: NightMove) => nightFix(s, m)
   const moves = Object.fromEntries(Object.entries(bots).map(([e, m]) => [s.toChain(+e), fix(m)]))
   const track = tracker(progress)
-  const [r] = await Promise.all([post<NightResult>('night', { id: s.id, moves }, track.server), mine ? s.seat.sendNight(fix(mine)).then(track.mine) : track.mine()])
+  const [r] = await Promise.all([post<NightResult>('night', { id: s.id, key: s.key, moves }, track.server), mine ? s.seat.sendNight(fix(mine)).then(track.mine) : track.mine()])
   return { ...r, victim: r.victim === null ? null : s.toEngine(r.victim) }
 }
 
 /** Dawn: the bots search the castle (each from its own wallet), and the runner says which bots now hold a Ward. */
 export async function sealedDawn(s: Sealed): Promise<Set<number>> {
-  const r = await post<{ wards: number[] }>('dawn', { id: s.id })
+  const r = await post<{ wards: number[] }>('dawn', { id: s.id, key: s.key })
   return new Set(r.wards.map(c => s.toEngine(c)))
 }
 
