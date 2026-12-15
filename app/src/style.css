@@ -1149,7 +1149,7 @@ body.pub { overflow: hidden; }
 .kp span.off { opacity: .55; }
 .kp kbd { padding: 1px 6px; font: 700 .62rem var(--px); color: #1a120c; background: var(--gold); box-shadow: 0 2px 0 #000; }
 .kp span.red kbd { background: #ff5d6c; } .kp span.blue kbd { background: #8fd0ff; }
-.alarm { position: absolute; top: 96px; left: 50%; translate: -50% 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px; padding: 8px 14px; max-width: calc(100% - 24px); font: .62rem var(--px); letter-spacing: .06em; color: #d8f0ff; background: linear-gradient(#0e2440f0, #081628f0); box-shadow: 0 0 0 2px #000, 0 0 0 4px #3a7bd5, 0 0 24px #3a7bd588; animation: alarmglow 1s steps(2) infinite; }
+.alarm { position: absolute; top: calc(var(--hudH, 56px) + 44px); /* play-test: under the castle's bar, not behind it */ left: 50%; translate: -50% 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px; padding: 8px 14px; max-width: calc(100% - 24px); font: .62rem var(--px); letter-spacing: .06em; color: #d8f0ff; background: linear-gradient(#0e2440f0, #081628f0); box-shadow: 0 0 0 2px #000, 0 0 0 4px #3a7bd5, 0 0 24px #3a7bd588; animation: alarmglow 1s steps(2) infinite; }
 .alarm[hidden] { display: none; }
 .alarm b { color: #8fd0ff; display: flex; gap: 6px; align-items: center; }
 .alarm span { color: #ff8a96; } .alarm span.ok { color: #7dff9a; }
@@ -1528,3 +1528,7 @@ html.pubload body::after { content: 'OPENING THE RECORD…'; position: fixed; le
 
 /* play-test: a tall panel hid its BACK / CLOSE row below a scroll; keep it pinned to the panel's bottom */
 .sheet > .row:last-child:has([data-act="close"]) { position: sticky; bottom: -18px; z-index: 2; margin-bottom: -18px; padding: 10px 0 18px; background: var(--panel); }
+
+/* while the flood alarm hangs under the castle's bar, the toast and the bell banner step below it */
+body:has(#alarm:not([hidden])) .toast:not(.side) { top: calc(var(--hudH, 56px) + 118px); }
+body:has(#alarm:not([hidden])) .bellban:not(.side) { top: calc(var(--hudH, 56px) + 170px); }
