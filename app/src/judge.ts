@@ -41,7 +41,7 @@ export function showJudge() {
         The contract decides who is banished and who dies <b>without ever seeing a role or a vote</b>, and every decision comes with a KMS proof anyone can check.</p>
       <div class="vcta"><a class="btn" href="/">PLAY A SEALED GAME</a><a class="vghost" href="/?guide">HOW TO PLAY</a><a class="vghost" href="/?proof">CHECK EVERY GAME ↗</a><a class="vghost" href="https://youtu.be/xMibvoRz80Q" target="_blank" rel="noopener">DEMO VIDEO ↗</a><a class="vghost" href="${REPO}" target="_blank" rel="noopener">SOURCE ↗</a></div>
       <p class="sub">No wallet, no faucet: the tab makes one and funds it. Bots fill empty seats, so one judge can play alone. Desktop with a keyboard is best.</p>
-      <p class="sub"><b class="gold">One proof cycle is the game:</b> private role → encrypted task → encrypted vote → KMS-proven banishment → encrypted night → KMS-proven victim. Silver, the shop, relics and the Séance are optional depth.</p></section>
+      <p class="sub"><b class="gold">One proof cycle is the game:</b> private role → room task with a private relic roll → encrypted vote → KMS-proven banishment → encrypted night → KMS-proven victim. Silver, the shop, relics and the Séance are optional depth.</p></section>
 
     <section><h2 class="vh">${ico('clock', 16)} SHORT ON TIME?</h2>
       <div class="vfast">
