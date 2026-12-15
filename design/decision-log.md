@@ -344,3 +344,20 @@ is written in the README. The full fix is a server-run castle or sealed multipla
   - While a flood is on, the bells add nothing to the bar (everyone is bailing); your tasks count at the next bell.
   - The Grey Lady no longer walks the Dungeon.
 - **Left on purpose:** pausing the clock with the map open. A shared table has one clock.
+
+## D62: second break test (live build 98c604c)
+
+- **Friends relay seats could be hijacked.**
+  - Client ids are announced to the room, and the relay let a newcomer reconnect under any id. That dropped the real friend and sent the impostor the friend's private copy of the game.
+  - Posting only checked that the `from` id was in the room, so anyone with the code could also speak as a friend.
+  - Fix: each tab now makes a secret key with its id. Reconnecting under an id, and posting as it, require that key. The relay strips the key before passing a message on.
+  - The host also takes position updates only for the sender's own seat.
+- **One visitor could use up the hour's sealed tables** (a global cap) and lock judges out. Now each IP may open 4 tables an hour, read from the proxy's own X-Forwarded-For entry, which can't be faked.
+- **The Chronicle call is open without the table key**, so friends' tabs can read it. It no longer waits in the table's move queue: a stranger asking mid-game, which the KMS refuses until game over, can't stall a live table.
+- **Checked and fine:**
+  - the live build is current;
+  - the only setting found in the build is the public Sepolia RPC;
+  - a reload mid-day resumes the same day, role and silver;
+  - a friend can host and join through the keyed relay;
+  - random-input solo games end with no page errors on desktop and phone sizes, for both sides;
+  - tests 47/47.

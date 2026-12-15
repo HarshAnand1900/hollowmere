@@ -6,12 +6,13 @@ export const newCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRST
 
 export function joinRoom(code: string, onMsg: (m: Msg) => void) {
   const id = (Math.random().toString(36).slice(2) + '00000000').slice(0, 10)
-  const es = new EventSource(`/mp/${code}?id=${id}`)
+  const k = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('') // proves this id is ours (server/relay.ts)
+  const es = new EventSource(`/mp/${code}?id=${id}&k=${k}`)
   const ready = new Promise<void>(r => { es.onopen = () => r() })
   es.onmessage = e => { try { onMsg(JSON.parse(e.data)) } catch { /* not ours */ } }
   return {
     id, code, ready,
-    send(m: Msg) { void fetch(`/mp/${code}`, { method: 'POST', body: JSON.stringify({ ...m, from: id }) }).catch(() => {}) },
+    send(m: Msg) { void fetch(`/mp/${code}`, { method: 'POST', body: JSON.stringify({ ...m, from: id, k }) }).catch(() => {}) },
     close() { es.close() },
   }
 }

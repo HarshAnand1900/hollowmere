@@ -5,11 +5,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 
 const MAX_BODY = 512 * 1024, MAX_ROOM = 16, MAX_ROOMS = 500
 const rooms = new Map<string, Map<string, ServerResponse>>()
+// break-test: ids are announced to the room, so each connection also proves a secret key: without it, a stranger with the code
+// could reconnect as a friend (and receive their private copy) or post messages in their name
+const keys = new Map<string, string>() // code:id -> key
 
 export function relay(req: IncomingMessage, res: ServerResponse, next: () => void) {
-  const m = /^\/mp\/([A-Z]{4})(?:\?id=([a-z0-9]{6,16}))?$/.exec(req.url ?? '')
+  const m = /^\/mp\/([A-Z]{4})(?:\?id=([a-z0-9]{6,16})&k=([a-z0-9]{16,40}))?$/.exec(req.url ?? '')
   if (!m) return next()
-  const [, code, id] = m
+  const [, code, id, k] = m
   const fail = (n: number) => { res.statusCode = n; res.end() }
 
   if (req.method === 'GET') {
@@ -17,6 +20,9 @@ export function relay(req: IncomingMessage, res: ServerResponse, next: () => voi
     let room = rooms.get(code)
     if (!room) { if (rooms.size >= MAX_ROOMS) return fail(503); rooms.set(code, room = new Map()) }
     if (room.size >= MAX_ROOM && !room.has(id)) return fail(409)
+    const kk = `${code}:${id}`
+    if (keys.has(kk) && keys.get(kk) !== k) return fail(403) // that id belongs to someone else
+    keys.set(kk, k)
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' })
     res.write(': open\n\n')
     room.get(id)?.end()
@@ -25,7 +31,7 @@ export function relay(req: IncomingMessage, res: ServerResponse, next: () => voi
     req.on('close', () => {
       clearInterval(ping)
       if (room.get(id) !== res) return
-      room.delete(id)
+      room.delete(id); keys.delete(kk)
       if (!room.size) rooms.delete(code)
       else send(room, JSON.stringify({ t: 'gone', from: id }))
     })
@@ -37,11 +43,13 @@ export function relay(req: IncomingMessage, res: ServerResponse, next: () => voi
     req.on('data', c => { raw += c; if (raw.length > MAX_BODY) { big = true; req.destroy() } })
     req.on('end', () => {
       if (big) return
-      let msg: { from?: unknown; to?: unknown }
+      let msg: { from?: unknown; to?: unknown; k?: unknown }
       try { msg = JSON.parse(raw) } catch { return fail(400) }
       const room = rooms.get(code)
       if (!room || typeof msg.from !== 'string' || !room.has(msg.from)) return fail(404) // only a connected member may speak
-      send(room, raw, typeof msg.to === 'string' ? msg.to : undefined, msg.from)
+      if (keys.get(`${code}:${msg.from}`) !== msg.k) return fail(403) // ...and only as themselves
+      delete msg.k
+      send(room, JSON.stringify(msg), typeof msg.to === 'string' ? msg.to : undefined, msg.from)
       fail(204)
     })
     return

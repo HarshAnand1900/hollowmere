@@ -288,7 +288,7 @@ function onNet(m: Msg) {
   if (!mp) return
   if (String(m.t).startsWith('rtc-')) { void talkMsg(m); return }
   if (m.t === 'talk' && typeof m.s === 'number') { if (m.on) speaking.add(m.s); else speaking.delete(m.s); if (g.phase === 'table') render(); return }
-  if (m.t === 'pos' && typeof m.s === 'number' && typeof m.x === 'number' && typeof m.y === 'number') { scene.remotePos.set(m.s, { x: m.x, y: m.y }); return }
+  if (m.t === 'pos' && typeof m.s === 'number' && typeof m.x === 'number' && typeof m.y === 'number') { if (!mp.host || mp.peers.get(String(m.from)) === m.s) scene.remotePos.set(m.s, { x: m.x, y: m.y }); return } // break-test: only your own figure
   const from = String(m.from)
   if (m.t === 'tchat' && typeof m.s === 'number' && typeof m.text === 'string' && m.day === g.day) { // a line said at the Round Table
     if (mp.host && mp.peers.get(from) !== m.s) return // shortcut: only the host checks the seat; a guest trusts the relay. Sign lines if that bites.

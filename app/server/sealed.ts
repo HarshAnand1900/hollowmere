@@ -13,6 +13,8 @@ type Table = { bots: Map<number, Seat>; humans: string[]; n: number; busy: Promi
 const tables = new Map<string, Table>()
 const INFO = 'public/chain.json'
 const opened: number[] = [] // when each sealed table was opened in the last hour
+const byIp = new Map<string, number[]>() // break-test: one visitor could spend the whole hour's tables and lock everyone else out
+const PER_IP = 4
 
 function info(): ChainInfo | null {
   return existsSync(INFO) ? JSON.parse(readFileSync(INFO, 'utf8')) : null
@@ -42,11 +44,15 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
       // each table costs the deployer real gas: on a public host, SEALED_PER_HOUR caps it
       const hour = Date.now() - 3600_000; while (opened.length && opened[0] < hour) opened.shift()
       if (opened.length >= Number(process.env.SEALED_PER_HOUR || 1e9)) return send(429, { error: 'Too many sealed tables this hour. Try again later.' })
+      const ip = String(req.headers['x-forwarded-for'] ?? '').split(',').pop()!.trim() || req.socket.remoteAddress || '?' // the proxy's own entry is the last one; earlier ones a client can fake
+      const mineIp = (byIp.get(ip) ?? []).filter(t => t > hour)
+      if (mineIp.length >= PER_IP) return send(429, { error: `You've opened ${PER_IP} sealed tables this hour. Try again later, or play a practice game.` })
       // every person at the table (you, plus friends in a room): their addresses only, their keys stay in their own browsers
       const humans = (Array.isArray(b.humans) ? b.humans : [b.human]).map(String), n = Number(b.n), hollow = Number(b.hollow), need = Number(b.need)
       if (!humans.length || !humans.every(h => ethers.isAddress(h)) || new Set(humans.map(h => h.toLowerCase())).size !== humans.length || humans.length >= n
         || !(n >= 5 && n <= 12) || !(hollow >= 1 && hollow * 2 < n) || !(need >= 1 && need <= 20)) return send(400)
       opened.push(Date.now()) // only a valid table counts, so junk requests can't spend the hour's allowance
+      byIp.set(ip, [...mineIp, Date.now()]); if (byIp.size > 5000) byIp.clear() // bounded memory
       const order = [...Array(n).keys()].sort(() => Math.random() - 0.5), humanSeats = humans.map((_, i) => order[i]) // where each person sits is dealt too
       const ws = [...Array(n)].map(() => ethers.Wallet.createRandom().connect(p) as unknown as ethers.Wallet)
       // one deployer wallet funds every table: queue the funding so two tables opening at once don't fight over its nonce
@@ -129,7 +135,7 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
       return send(200, job.out.v as object)
     }
     if (op === 'chronicle') { // the game is over: every tab at the table may still ask for an hour, then the server forgets it
-      const roles = await run(() => t.bots.values().next().value!.chronicle(t.n))
+      const roles = await t.bots.values().next().value!.chronicle(t.n) // break-test: not queued behind the table's moves, so a stranger asking mid-game (the KMS refuses until game over) can't stall a live table
       t.drop ??= setTimeout(() => tables.delete(`${ci.hollowmere}:${b.id}`), 3600_000)
       return send(200, { roles })
     }
