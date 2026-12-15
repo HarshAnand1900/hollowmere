@@ -1505,3 +1505,6 @@ kbd { font: .62rem var(--px); color: var(--ink); background: var(--panel-2); pad
 }
 @media (prefers-reduced-motion: reduce) { .tsec .embers, .tsec > *, .tsec .tsteps > * { animation: none !important; } }
 
+/* play-test #8: on the paper cards the private note was dark ink on a dark box */
+#sheet.paper .recap { background: #f6ecd2; color: #2a1c10; box-shadow: inset 4px 0 0 #a3192e, 0 0 0 2px #c9a35a; }
+#sheet.paper .recap b { color: #8e1426; }

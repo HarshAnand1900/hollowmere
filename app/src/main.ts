@@ -1049,7 +1049,8 @@ let wardRelic = false // your shield came from an on-chain Ward: the contract, n
 /** Sealed: the task's score rolls for a relic with the contract's encrypted randomness. Public odds, a private result. */
 function relicDraw(t: Sealed, score: number) {
   const pct = Math.round(RELIC_ODDS[Math.min(3, score)] / 2.56)
-  sealNote(`Room task scored ${score}/3: the contract rolls for a relic at ${pct}% (public odds), with encrypted on-chain randomness.`)
+  sealNote(g.you.traitor ? `Your faked score (${score}/3) went to the contract like anyone’s, so the chain can’t single you out. A Hollow’s relic roll is zeroed under encryption: nothing to find.` : `Room task scored ${score}/3: the contract rolls for a relic at ${pct}% (public odds), with encrypted on-chain randomness.`)
+  if (g.you.traitor) return // play-test #8: a Hollow saw Keeper odds and relic news
   chainQ.then(() => sealedSearch(t, score)).then(kind => { // after the chain has caught up to today
     if (t !== sealedT) return
     const f = kind ? run('relic', kind) : null
@@ -1566,6 +1567,7 @@ async function enterSealed() {
     g.sealed = true
     run('start', undefined, sealedT.dealt as boolean[])
     for (const m of sealedT.mates) g.known.add(m) // the contract shows each Hollow their partners (myMates), so the letter does too
+    if (!mp && g.you.traitor) for (const q of g.partners()) g.known.add(q.id) // play-test #8: a solo Hollow never saw their partner; the contract names them, so the letter always does
     if (!mp) chainDawn(sealedT)
   } catch (e) { sealedT = null; stopTour(); sheet = { k: 'title', panel: 'setup' }; toast(`Couldn’t seal the table: ${plainErr(e)}. Try again in a moment.`); return } finally { sealing = null; stopTour(); render() }
   hideToast() // no error from an earlier try outlives the seal that landed
@@ -1787,7 +1789,7 @@ function act(a: string, id: number) {
       if (run('buy', item)) { toast(({ shield: 'Bought a shield. Nothing to press: it turns the next blade aimed at you (a dagger by day or the ritual by night), then breaks.', antidote: 'Bought an antidote. Nothing to press: the first poisoned station you drink from can’t kill you.', torch: 'Bought a torch: one more room task today.' } as Record<string, string>)[item] ?? 'Bought. It’s in your Items drawer (N).'); scene.burst(scene.me.x, scene.me.y - 30, 'silver', 10) } else toast('You can’t buy that now.')
       break
     }
-    case 'forge': if (run('buy', 'forge', id)) toast(`A forged letter now waits in ${g.players[id].name}’s drawer.`); else toast('You can’t forge that.'); break
+    case 'forge': if (run('buy', 'forge', id)) toast(`A forged letter now waits in ${g.players[id].name}’s drawer.`); else { const q = g.players[id]; toast(!g.you.alive ? 'Ghosts can’t forge letters.' : g.you.coins < FORGE_COST ? `A forged letter costs ${FORGE_COST} silver; you have ${g.you.coins}.` : q?.traitor ? `${q.name} is Hollow too: the blade won’t betray its own. Now you know.` : `You can’t forge a letter for ${q?.name ?? 'that guest'}.`) } break
     case 'relicLantern': {
       const t = sealedT
       if (!t || !g.items.relicLantern) { toast('You hold no Lantern.'); break }
@@ -1988,7 +1990,7 @@ function render(force = false) {
     ]),
   ].join('')
   const hudH = (document.querySelector('.hud') as HTMLElement | null)?.offsetHeight ?? 56
-  document.documentElement.style.setProperty('--hudH', `${hudH}px`); scene.top = hudH; scene.carrying = g.you.traitor && g.phase === 'explore' ? g.held : 0
+  document.documentElement.style.setProperty('--hudH', `${hudH}px`); scene.top = hudH; scene.carrying = g.you.traitor && g.phase === 'explore' ? g.held : 0; scene.huntCandles = g.you.traitor && g.you.alive && g.phase === 'explore' && g.lit + g.held < g.candleNeed
 
   castleBar()
 
@@ -2058,7 +2060,7 @@ function renderDrawer() {
     return `<button class="guest" data-guest="${p.id}">${token(p)}<span>${esc(p.name)}</span>
       <small>${p.out ? `✝ ${p.out.how} d${p.out.day} · ${known}` : partner || (n ? `${n} clue${n > 1 ? 's' : ''}` : '')}</small><em>${MARK[marks.get(p.id) ?? 0]}</em></button>`
   }).join('')
-  const silverRow = sealedT && chainMeta?.silver ? `<div class="item">${ico('silver', 24)}<div><b>cSILVER in your wallet: ${chainSilver ?? '…'}${silverBusy && chainSilver !== null ? ' <small class="muted">· updating from the chain…</small>' : ''}</b><p>Your silver is an ERC-7984 confidential token: each day’s silver is minted to your wallet and the shop takes its price from it, under encryption. Only your key can read the balance. This is the chain’s balance as of the last Round Table: today’s pick-ups and purchases (the top bar’s number) settle into it at the next table.${explorer() ? ` <a class="gold" href="${explorer()}/address/${chainMeta.silver}#events" target="_blank" rel="noopener" title="Etherscan reads ERC-7984 as a plain token with no transfers: its events tab lists the encrypted ones">ConfidentialTransfer events ↗</a>` : ''}</p></div></div>` : ''
+  const silverRow = sealedT && chainMeta?.silver ? `<div class="item">${ico('silver', 24)}<div><b>cSILVER in your wallet: ${chainSilver ?? '…'}${silverBusy && chainSilver !== null ? ' <small class="muted">· updating from the chain…</small>' : ''}</b><p>Your silver is an ERC-7984 confidential token: each day’s silver is minted to your wallet and the shop takes its price from it, under encryption. Only your key can read the balance. This is the chain’s balance as of the last Round Table: today’s pick-ups and purchases (the top bar’s number) settle into it at the next table. Forged letters and torches are paid in the castle only, so after one the chain shows more than the top bar.${explorer() ? ` <a class="gold" href="${explorer()}/address/${chainMeta.silver}#events" target="_blank" rel="noopener" title="Etherscan reads ERC-7984 as a plain token with no transfers: its events tab lists the encrypted ones">ConfidentialTransfer events ↗</a>` : ''}</p></div></div>` : ''
   if (drawerTab === 'items') body = silverRow + [
     ['shield', 'Shield', y.shield, 'Works by itself: turns one blade, a dagger by day or the ritual by night, then breaks.'],
     ['cup', 'Antidote', g.items.antidote, 'Works by itself: the first poisoned station you work can’t kill you.'],
@@ -2491,7 +2493,7 @@ function titleHTML(panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) 
   const chron = [['DAY 2', 'Lena stood at the Kitchen task a whole bell. The bar did not move.'], ['NIGHT 2', 'Three candles burned on the Turret altar. The Hollow chose Theo.'],
     ['THE SLATE', 'Five chalked Theo. Theo was banished.'], ['THE TRUTH', 'Theo was a Keeper. Lena was Hollow all along.']]
   return `<div class="titlescr">
-    <header class="tbar"><b class="tlogo"><img src="/logo.svg" alt="" width="40" height="40"><span><b>HOLLOW<i>MERE</i></b><small>A SEALED CASTLE · ZAMA FHE</small></span></b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button><a href="/?guide">HOW TO PLAY</a><a href="/?proof">PROOF</a><a href="/?judge">JUDGES</a></nav></header>
+    <header class="tbar"><b class="tlogo"><img src="/logo.svg" alt="" width="40" height="40"><span><b>HOLLOW<i>MERE</i></b><small>A SEALED CASTLE · ZAMA FHE</small></span></b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button><a href="/?guide">HOW TO PLAY</a><a href="/?proof">PROOF</a><a href="/?judge">JUDGES</a></nav></header>
     <p class="phonenote">Best on a computer. On a phone: drag to walk, tap to act, tap a room on the map to go there.</p>
     <section class="thero">
       <div class="tmenu">${panel === 'setup' ? setupHTML() : panel === 'mode' ? modeHTML() : panel === 'guest' ? guestHTML() : panel === 'room' ? roomHTML() : panel === 'lobby' && known() ? lobbyHTML() : hero}</div>

@@ -42,7 +42,7 @@ const NPC_DEFS: [NpcKind, string, string, Area, [Area, number][], [Area, number]
   ['cat', 'Brindle', '#b0703a', 'library', [['library', 8], ['gallery', 5], ['hall', 6], ['chapel', 6], ['kitchen', 6], ['stairhall', 4]], [['stairhall', 5], ['hall', 6], ['wing', 6], ['tapestry', 5]], false, 140],
   ['hound', 'Hound', '#8a8478', 'entrance', [['well', 8], ['garden', 6], ['entrance', 8]], [], false, 130],
   ['hound', 'Hound', '#8a8478', 'entrance', [['entrance', 8], ['well', 8], ['garden', 6]], [], false, 130],
-  ['ghost', 'Grey Lady', '#9aa4b0', 'crypt', [['crypt', 10], ['dungeon', 10]], [['crypt', 6], ['dungeon', 6], ['vault', 6], ['tunnels', 6], ['icehouse', 5]], false, 55],
+  ['ghost', 'Grey Lady', '#9aa4b0', 'crypt', [['crypt', 10], ['tunnels', 10]], [['crypt', 6], ['vault', 6], ['tunnels', 6], ['icehouse', 5]], false, 55],
   ['cook', 'Mrs Hobb', '#8a3a2a', 'kitchen', [['kitchen', 9], ['dining', 5], ['wine', 4], ['kitchen', 8], ['well', 3]], [['kitchen', 1e9]], false, 85],
   ['gardener', 'Old Tamsin', '#4a6a3a', 'garden', [['garden', 9], ['well', 6], ['entrance', 3], ['garden', 7], ['bath', 4]], [['well', 1e9]], false, 70],
   ['archivist', 'Quill', '#3a3a6a', 'library', [['library', 10], ['study', 6], ['gallery', 5], ['library', 8], ['observatory', 5]], [['library', 1e9]], false, 75],
@@ -111,6 +111,7 @@ export class Scene {
   night = false
   nightWalk = false // you are out of bed after dark
   carrying = 0 // Hollow, by day: candles in your pocket. The compass and G then lead to the altar, not to tasks
+  huntCandles = false // Hollow, by day, while the altar still needs candles: G leads to the nearest red candle before any (faked) task
   ghost = false
   storm = false
   temp = 12 // °C on the Rain Loggia, set by the game each day
@@ -173,7 +174,7 @@ export class Scene {
   /** Bar the doorway you're standing by for `secs`. Blocks everyone, sight too. 'none' = no doorway in reach, 'busy' = someone's in it. */
   barDoor(secs: number, me: { x: number; y: number } = this.me): 'none' | 'busy' | 'self' | 'ok' {
     const near = (d: { x: number; y: number }) => Math.hypot((d.x + 0.5) * T - me.x, (d.y + 0.5) * T - me.y)
-    const best = doorways.filter(w => w.every(d => grid[idx(d.x, d.y)] === FLOOR) && near(w[1]) < T * 1.9).sort((a, b) => near(a[1]) - near(b[1]))[0]
+    const best = doorways.filter(w => w.every(d => grid[idx(d.x, d.y)] === FLOOR) && near(w[1]) < T * 2.6).sort((a, b) => near(a[1]) - near(b[1]))[0]
     if (!best) return 'none'
     const tiles = best.map(d => idx(d.x, d.y)), set = new Set(tiles)
     const on = (a: { x: number; y: number }) => set.has(idx(Math.floor(a.x / T), Math.floor(a.y / T)))
@@ -2423,6 +2424,11 @@ export class Scene {
       const sp = this.taskSpot('turret'), here = areaAt(me.x, me.y) === 'turret'
       const path = here ? [] : findPath(me.x, me.y, sp.x, sp.y, this.access)
       if (here || path.length) best = { path, what: here ? 'Light them: E at the altar' : `Altar · ${this.carrying} candle${this.carrying > 1 ? 's' : ''}` }
+    }
+    if (!best && this.huntCandles) for (const k of this.pickups) { // play-test #8: a Hollow found one candle in five days, so the kill never came
+      if (k.kind !== 'candle') continue
+      const path = findPath(me.x, me.y, k.x, k.y, this.access)
+      if (path.length && (!best || path.length < best.path.length)) best = { path, what: floorOf(k.x) === this.floor ? 'Red candle' : `Red candle · ${FLOOR_LABEL[floorOf(k.x)]}` }
     }
     if (!best) for (const r of ROOMS) {
       if (NOT_TASKS.includes(r.id) || this.used.has(r.id) || !this.usable(r.id)) continue

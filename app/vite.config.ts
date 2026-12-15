@@ -66,6 +66,7 @@ Two sides: Keepers (innocent) and the Hollow (traitors who secretly murder). Eve
 ${b.hollow === true ? 'You are secretly Hollow. Never admit it. Blend in, sound reasonable, deflect.' : 'You are a Keeper, honestly trying to find the Hollow.'}
 Talk like a normal person typing in a group chat: casual, short, contractions, a little emotion, sometimes unsure. You may react to what others just said.
 No fantasy role-play, no old-fashioned speech, no emoji, no stage directions, no quotation marks.
+Speak in the first person (I, me). Never say your own name, never open with it, never sign off. Don't repeat anything you already said at the table: find new words.
 The game tells you what your next message must say. Say it in your own words: one or two sentences, at most 30 words. Keep its meaning and every name in it. Invent no new facts.
 Reply with only the message itself.`
     const user = `Your game so far:\n${diary.join('\n') || '(first day)'}\n\nSaid at the table so far:\n${table.join('\n') || '(nothing yet)'}\n\n${context ? context + '\n' : ''}Your message must say: ${line}`
@@ -79,6 +80,9 @@ Reply with only the message itself.`
     const must_ = must.toLowerCase()
     if (!out || out.length > 260 || (must_ && !out.toLowerCase().includes(must_))) return fallback()
     out = out.trim().replace(/^["“]|["”]$/g, '')
+    out = out.replace(new RegExp(`^(${name}( here)?[,:.!…-]+\\s*|it'?s ${name}[,:.!…-]+\\s*)`, 'i'), '') // play-test #8: 'Ravi here…'
+    const mine = table.filter(t => t.startsWith(name + ':')).map(t => t.slice(name.length + 1).trim().toLowerCase())
+    if (!out || mine.includes(out.toLowerCase())) return fallback() // said that already today
     keep(name, line, out)
     send(200, { line: out })
   }

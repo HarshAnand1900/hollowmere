@@ -73,7 +73,7 @@ Each step: what you do, what the contract does, and what to look for.
 ### 5. The Round Table
 - **You:** give an alibi, talk (type with `ENTER`, or hold `V` with friends), chalk a name on your slate.
 - **On chain:** every slate is encrypted in the tab and sent with `submitDay`. The contract adds them without reading one. **Every seat sends a move, Keepers included**, so who sent what leaks nothing.
-- **Look for:** slates turn face down. Nobody, not the host and not the bots, sees a vote.
+- **Look for:** slates turn face down. No player reads another's slate: each is encrypted in its own tab, and the chain only ever adds them up.
 
 ### 6. The verdict
 - **On chain:** `closeDay` marks the result for public decryption; `resolveDay` accepts it only with valid KMS signatures (`FHE.checkSignatures`). Only the banished seat comes out; **their role stays sealed** until the game ends.

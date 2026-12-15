@@ -324,3 +324,23 @@ is written in the README. The full fix is a server-run castle or sealed multipla
 - **Anyone could drive a sealed table's bots.** Game ids are public on chain, and `/api/sealed/day|night|dawn` took bot moves from any caller. The table now gets a random secret at creation, given only to the opening tab (kept across reloads); other calls get 403. The Chronicle stays open, since it only reads what the contract already made public.
 - **Checked and fine:** no API key, private key or session secret in the build; the dev server refuses `.env` files and the live site only ever serves its page; junk bodies get 400/404/413; every game on chain still verifies (71 games, 82 verdicts, 0 mismatches); headless full games as Keeper and Hollow end with no page errors.
 - **Also:** the Round Table patches its DOM instead of rebuilding it, so a new chat line no longer reloads every portrait (64 image nodes per two lines before, 0 after).
+
+## D61: two outside reviews and the game #8 Hollow play-test
+
+- **Docs, from the reviews:** the README no longer says "nobody (players, server, developer) can peek". It says the chain and other players can't inspect encrypted state, and that solo and host mode trust the local runtime. The task bar is framed as the Keepers' clock against the Hollow, which Hollow sabotage slows. The balance claim says the deployed contract seats 7 to 12 while the simulator also stress-tests up to 15. Honest limits opens with the trust boundary in one line. Vote claims say no *player* reads another's slate, since a host's tab picks its bots' votes.
+- **Not taken:** reshaping the judge guide around five steps (it already has 3, 10 and 25 minute paths), and moving cSILVER out of the opening pitch (it was never in it). No new mechanics.
+- **Game #8 (Hollow, live build):**
+  - a solo Hollow's letter always names their partner (the contract names them anyway);
+  - while the altar still needs candles, G and the compass lead a Hollow to the nearest red candle;
+  - a Hollow's faked task no longer shows Keeper relic odds or relic news, and the chapel stops counting Hollow for a Hollow;
+  - a refused forge says why (price, partner or ghost);
+  - the overnight altar line says plainly what carried over;
+  - the ITEMS wallet card explains that forged letters and torches are paid in the castle only;
+  - barring a door reaches a little farther;
+  - the private note on paper cards is readable.
+- **Then done:**
+  - The bots' AI wording now speaks in the first person, and the server strips "Ravi here…" openers and turns down a line the bot already said today.
+  - A guest who did a room's task has read its ledger, so they call out your alibi lie about that room even if they weren't standing in it.
+  - While a flood is on, the bells add nothing to the bar (everyone is bailing); your tasks count at the next bell.
+  - The Grey Lady no longer walks the Dungeon.
+- **Left on purpose:** pausing the clock with the map open. A shared table has one clock.

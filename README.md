@@ -28,7 +28,7 @@ At night the Hollow's target, their candles on the altar and any Ward in a pocke
 
 ## The rules
 
-Keepers win when every Hollow is banished, or when the castle's task bar fills. The Hollow win when they equal the Keepers. Everything else (relics, the shop, the red letter) is a tool for reading or fooling the table, never a way to win.
+Keepers win when every Hollow is banished, or when the castle's task bar fills. The Hollow win when they equal the Keepers. The task bar is the Keepers' clock against the Hollow: when the night kills are winning, honest work can still save the castle, and Hollow sabotage (floods, poison) is how they slow that clock. Everything else (relics, the shop, the red letter) is a tool for reading or fooling the table, never a way to win.
 
 **Silver and the shop.** Everyone starts with 10 silver. Glowing coins lie in rooms and halls (walk over them); a coin purse gives 15 if you stand still on it for two seconds. Spend at the Steward in the Great Hall, or from the ◉ SHOP chip in the top bar:
 
@@ -43,7 +43,7 @@ In sealed games silver is **cSILVER**, an ERC-7984 confidential token in your ow
 
 **The Séance** (sealed games): a perfect first-try score on the Dungeon task earns it, once a game. Name 1 to 3 guests and the contract answers, for your key alone, whether any of them is Hollow. Nobody sees whom you asked.
 
-**Why FHE.** Cards and dice can be hidden by a server. A social-deduction game needs the referee to judge the deception without learning who the deceivers are. Here the contract is that referee, and nobody (players, server, developer) can peek.
+**Why FHE.** Cards and dice can be hidden by a server. A social-deduction game needs the referee to judge the deception without learning who the deceivers are. Here the contract is that referee: the chain and the other players can't inspect any encrypted game state. (In solo and host mode the local game runtime is trusted; see Honest limits.)
 
 ## Proof: check every claim yourself
 
@@ -51,7 +51,7 @@ In sealed games silver is **cSILVER**, an ERC-7984 confidential token in your ow
 |---|---|---|
 | Every game on the contract matches its proofs | [all games, one page](https://hollowmere-fhe.duckdns.org/?proof): each verdict's KMS proof, each ended game replayed against its decrypted roles | `cd app && node --experimental-strip-types tools/verify.ts all` |
 | The deal is fair | 5,000 encrypted deals on the FHE mock: every one has exactly 2 Hollow, and each of 9 seats came up Hollow 1,058–1,145 times against 1,111 expected (chi-square 4.64 on 8 df; a fair deal fails only above 26.1) | `cd chain && DEALS=5000 npx hardhat test test/FairDeal.ts` |
-| Neither side is favoured, and the Hollow bite | 10,008 simulated games, 7 to 15 guests: Keepers win 49.0%, the Hollow 51.0%; every table size between 44.2% and 53.1% for the Keepers. The ritual kills on night one in 52–87% of games, depending on table size | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
+| Neither side is favoured, and the Hollow bite | 10,008 simulated games, 7 to 15 guests (the deployed contract seats 7 to 12; the simulator also stress-tests larger tables): Keepers win 49.0%, the Hollow 51.0%; every table size between 44.2% and 53.1% for the Keepers. The ritual kills on night one in 52–87% of games, depending on table size | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
 | No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 34–40% vs 48.8%, Hollow 6–22% vs 50.5%) | same report |
 | Tests | 41 contract tests (mock FHEVM, HCU budgets, fair deal, the cSILVER token), 47 engine tests, 4 end to end; CI runs them on every push | see Tests below |
 
@@ -140,6 +140,8 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 | End to end against a running chain | 4 | `cd app && npm run test:chain` (needs `npm run chain` and `npm run dev`) |
 
 ## Honest limits
+
+**The boundary in one line:** FHE protects hidden game information (roles, votes, night moves, relics, balances); task scores and silver earned are capped inputs from the browser.
 
 - **Solo games simulate the bots in your tab.** Their walking and table talk depend on their roles, so your browser holds them, like peeking at the AI's cards in a single-player game. The chain still guarantees what matters: nobody chose the deal, every vote and blade is counted under encryption, the bots' wallets can't read your role, and the final reveal is KMS-proven.
 - **With friends, the host's tab runs the castle**, so it learns each friend's role. Each friend's tab gets only its own role from the host (a Hollow also gets their partners), and every role opens at the end. Each friend still decrypts their own letter with their own key, and every verdict comes from the contract.

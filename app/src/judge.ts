@@ -20,7 +20,7 @@ const FLOW: [string, string, string, string, string, string][] = [
     'The Bell Board, hatch sightings, candles going missing.', 'stab', 'eye'],
   ['The Round Table', 'Give an alibi, accuse (type, or hold the mic), then chalk a name on your slate.',
     `Every slate is encrypted in the tab and sent with ${code('submitDay')}. The contract adds them <b>without reading one</b>.`,
-    'Slates turn face down. Nobody, not the host and not the bots, sees a single vote.', 'table', 'slate'],
+    'Slates turn face down. No player reads another’s slate: each is encrypted in its own tab, and the chain only adds them up.', 'table', 'slate'],
   ['The verdict', 'Wait for the banishment.',
     `${code('resolveDay')} accepts the result only with Zama KMS signatures (${code('FHE.checkSignatures')}). Only the banished seat comes out; <b>their role stays sealed</b>.`,
     'A <b>proof ↗</b> link next to the verdict: the Sepolia transaction that carried the signed decryption.', 'banished', 'bell'],

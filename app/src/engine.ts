@@ -640,6 +640,7 @@ export class Game {
   /** The morning mission. Public: progress / goal, how many hands helped, how many sabotaged. Never who. */
   /** The castle's task bar moves at each bell: the Keepers' tasks finished since the last one. A Hollow's faked tasks add nothing. */
   private payBell(bots = true) {
+    if (this.flood?.day === this.day) return // play-test #8: the bar kept rising mid-flood. Everyone is bailing: no bell share now, and your tasks count at the next bell
     let add = 0
     for (const p of this.alive) {
       if (this.isHuman(p.id)) { const k = this.L[p.id], done = p.traitor ? 0 : Math.min(4, k.tasksDone); add += Math.max(0, done - (k.paid ?? 0)) * 4; k.paid = done }
@@ -762,7 +763,7 @@ export class Game {
       case 'chapel': {
         if (this.day < 3) { this.torches++; L.push('The votive candles refuse to light. Come back on day 3 (torch returned).'); fx = 'nothing'; break }
         const k = this.alive.filter(p => p.traitor).length
-        L.push(`The candles flare ${k} time${k === 1 ? '' : 's'}: ${k} Hollow still walk${k === 1 ? 's' : ''} these halls.`)
+        L.push(you.traitor ? 'The chapel candles flare as you pass. They know what you are, and keep it to themselves.' : `The candles flare ${k} time${k === 1 ? '' : 's'}: ${k} Hollow still walk${k === 1 ? 's' : ''} these halls.`)
         break
       }
       case 'kitchen':
@@ -1167,8 +1168,14 @@ export class Game {
     for (const { room, bell } of al) {
       if (real[bell]?.includes(room)) continue
       const there = (b: Player) => this.log.slots[b.id][bell]
-      const w = this.shuffle(this.alive.filter(b => !this.isHuman(b.id) && !(b.traitor && this.you.traitor)))
-        .find(b => there(b) === room || (there(b) !== null && real[bell]?.includes(there(b)!)))
+      const pool = this.shuffle(this.alive.filter(b => !this.isHuman(b.id) && !(b.traitor && this.you.traitor)))
+      const w = pool.find(b => there(b) === room || (there(b) !== null && real[bell]?.includes(there(b)!)))
+      const reader = w ? undefined : pool.find(b => this.log.visits[b.id]?.includes(room)) // play-test #8: they did that room's task, so they read its ledger
+      if (reader) {
+        for (const b of this.bots) if (b.alive && !b.traitor) this.sus[b.id][me] += b.id === reader.id ? 2 : 0.8
+        this.memory.push({ day: this.day, kind: 'accused', by: reader.id, of: me })
+        return [{ who: reader.id, text: `I read the ledger in ${the(room)} today. You’re not on it at bell ${bell + 1}.` }]
+      }
       if (!w) continue
       for (const b of this.bots) if (b.alive && !b.traitor) this.sus[b.id][me] += b.id === w.id ? 2 : 1
       this.memory.push({ day: this.day, kind: 'accused', by: w.id, of: me })
@@ -2099,7 +2106,7 @@ export class Game {
     })
     const keep = hol.some(h => IN[h]?.o.keep)
     this.carry = burned ? 0 : Math.min(1, log.lit) + (keep ? 1 : 0) // one unused candle stays lit on the altar for tomorrow night (two if a Hollow hid one): a balance rule
-    for (const h of hol) if (log.lit > 0) say(h, burned ? 'The ritual burned every altar candle down to the stub. Tonight starts from none.' : `The altar candles burn low every night, blood or not: ${this.carry} of ${log.lit} still lit. Bring ${Math.max(0, this.candleNeed - this.carry)} more to strike tomorrow night.`)
+    for (const h of hol) if (log.lit > 0) say(h, burned ? 'The ritual burned every altar candle down to the stub. Tonight starts from none.' : `The altar candles burn low every night, blood or not. ${this.carry ? `${this.carry === 1 ? 'One candle' : `${this.carry} candles`} still burn${this.carry === 1 ? 's' : ''} from last night` : 'None survived the night'}, so the altar starts at ${this.carry}/${this.candleNeed}. Bring ${Math.max(0, this.candleNeed - this.carry)} more to strike tomorrow night.`)
     for (const h of this.humans) {
       const n = notes[h] ?? [], k = this.L[h]
       k.nightNote = n

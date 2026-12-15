@@ -25,7 +25,7 @@ export function showGuide() {
       The rest are <b class="gold">Keepers</b>. Nobody is told who is who, except the Hollow, who know each other.</p>
       <p>By day everyone works on tasks and watches. In the evening everyone sits at the Round Table, argues, and votes one guest out.
       At night the Hollow kill. Then it starts again, until one side wins.</p>
-      <p>The twist: the roles, the votes and the kills are <b>encrypted on a blockchain</b> (Zama FHE). The game itself never sees them, so nobody, not even the host, can cheat.</p>
+      <p>The twist: the roles, the votes and the kills are <b>encrypted on a blockchain</b> (Zama FHE). The contract deals, counts and judges them without reading them, so nobody can rig the deal or the count.</p>
       </div>${shot('shots/landing', 'The castle at night. Bots fill empty seats, so you can always play alone.')}</div>`)}
 
     ${sec('sides', 'shield', '2. TWO SIDES, TWO WAYS TO WIN', `<div class="gsides">
