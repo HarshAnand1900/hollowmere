@@ -763,3 +763,17 @@ test("a friend's copy hides the other living guests' roles; a Hollow still sees 
     assert.deepEqual(view(b), g.players.map(p => p.traitor))
   }
 })
+
+test('a friend leaving mid-night ends it, even when the host is a ghost', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) { // seed 7 banishes the host on day 1: nobody living was left to wait for, and the night never ended
+    const g = new Game(seed, { chapter: 2, seats: 7 }), f = g.join('Guest')!
+    g.sealed = true
+    g.start(); g.beginDay()
+    for (let n = 0; g.phase !== 'night' && n < 50; n++) { if (g.phase === 'explore') g.toTable(); else if (g.phase === 'table') for (const h of [...g.humans]) g.as(h, () => g.vote(null)); else g.autoStep() }
+    if (g.phase !== 'night') continue
+    g.night() // the host sleeps (or, dead, waits); the friend is still awake
+    g.chainNight = { victim: null, held: false }
+    g.goAway(f)
+    assert.notEqual(g.phase, 'night', `seed ${seed}`)
+  }
+})

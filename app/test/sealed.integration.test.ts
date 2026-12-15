@@ -5,7 +5,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/engine.ts'
-import { openSealed, sealedDay, sealedNight, sealedChronicle, sealedSearch, type Sealed } from '../src/chain/table.ts'
+import { ethers } from 'ethers'
+import { openSealed, joinSealed, useAccountKey, sealedDay, sealedNight, sealedChronicle, sealedSearch, type Sealed } from '../src/chain/table.ts'
 
 const BASE = process.env.HOLLOWMERE_URL ?? 'http://localhost:5179'
 const realFetch = globalThis.fetch
@@ -73,4 +74,29 @@ test('sealed: whole games, chain and castle agree after every phase', { skip: !u
   for (const seed of [11, 12]) out.push(await playSealed(seed))
   console.log('    sealed games:', JSON.stringify(out))
   assert.ok(out.every(o => o.winner === 'keepers' || o.winner === 'hollow'))
+})
+
+test('sealed: a friend who left gets a blank from the runner only once their own wallet named it stand-in', { skip: !up && 'needs npm run chain + npm run dev', timeout: 900_000 }, async () => {
+  const host = ethers.Wallet.createRandom(), friend = ethers.Wallet.createRandom()
+  useAccountKey(host.privateKey)
+  const t = await openSealed(7, 2, 2, () => {}, undefined, new Map([[1, friend.address]]))
+  useAccountKey(friend.privateKey)
+  const f = await joinSealed(t.id, t.contract, t.chainOf, 1)
+  useAccountKey(null)
+  assert.ok(t.runner && ethers.isAddress(t.runner), 'the runner names its wallet')
+  const g = new Game(5, { chapter: 2, seats: 7 })
+  g.sealed = true
+  g.start(undefined, t.dealt.map((x, e) => e === 1 ? !!f.dealt[1] : !!x)) // the friend's role is theirs alone: their own tab decrypted it
+  g.beginDay(); g.toTable()
+  const moves = g.dayMoves(g.ballots(null)), mine = moves[0]
+  delete moves[0]; delete moves[1]
+  const friendSent = async () => (((await t.seat.state()).sent >> t.toChain(1)) & 1) === 1
+  const day = sealedDay(t, mine, moves, undefined, [1]) // the host lists seat 1 as away
+  for (let i = 0; i < 120 && (await t.seat.state()).sent !== ((await t.seat.state()).alive & ~(1 << t.toChain(1))); i++) await new Promise(r => setTimeout(r, 1000))
+  await new Promise(r => setTimeout(r, 5000))
+  assert.equal(await friendSent(), false, 'no stand-in named: the runner must not move for a person')
+  await f.seat.setOperator(t.runner!) // now the friend names the runner; the waiting day picks them up
+  const r = await day
+  assert.equal(typeof r.over, 'string')
+  assert.equal((await t.seat.state()).phase, 2, 'the day closed with the blank: night is open')
 })

@@ -412,3 +412,14 @@ Harsh played a sealed game against himself in two browsers. Joining and voice wo
   - a reload rejoining the same seat;
   - a late stranger turned away.
 - **Not fixed, by design:** "Stopped" games on the proof page are abandoned or task-bar wins. The contract has no way to end a game by the bar or by abandonment, and adding one means a redeploy.
+
+### D64, after review
+
+- A friend coming back now proves the wallet with a signature (signed in the tab, no pop-up). An address alone is public on chain, so anyone with the room link could claim a dropped friend's seat and read that friend's role.
+- A friend leaving mid-night counts as a blank night move first, the same blank the runner sends on chain. Without it the castle had no verdict to check the chain against, and logged a quiet night while the chain could kill.
+- If the host is a ghost and the last living friend leaves mid-night, the night now ends. Before, it never did.
+- Guests accept a new host only while the old one is gone. Before, any player could send `host` and take over the others' screens.
+- Ending a game clears RESUME. The solo quit button did nothing, because its `else` sat inside a comment.
+- Tests:
+  - an engine test for the mid-night leave;
+  - a chain integration test: the runner sends a blank for a person only after that person's own wallet named it stand-in.

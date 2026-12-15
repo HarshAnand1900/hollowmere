@@ -290,13 +290,19 @@ function share() {
 const HOLD_SECS = 60
 const holding = new Map<number, number>() // host: seats held for a friend whose line dropped
 let hostGone = 0 // guest: waiting for a host who dropped
+/** A friend gone from a sealed game. Mid-night, their blank counts as their move first (the runner sends the same blank on
+ *  chain): leaving ends the night at once, and without it the castle had no verdict to check the chain's against. */
+function awaySeat(seat: number) {
+  if (g.phase === 'night' && !friendNight.has(seat)) { friendNight.set(seat, { move: { blade: null }, guard: false }); primeNight() }
+  g.goAway(seat)
+}
 function holdSeat(seat: number) {
   clearTimeout(holding.get(seat))
   holding.set(seat, window.setTimeout(() => {
     holding.delete(seat)
     if (!mp?.host || [...mp.peers.values()].includes(seat) || !g.humans.includes(seat)) return
     toast(`${g.players[seat].name} hasn’t come back. A bot keeps their seat${sealedT ? ' (blank on chain)' : ''} until they do.`)
-    if (sealedT) g.goAway(seat); else g.drop(seat)
+    if (sealedT) awaySeat(seat); else g.drop(seat)
     remotes(); sync(); share(); watch()
   }, HOLD_SECS * 1000))
 }
@@ -317,7 +323,8 @@ function onNet(m: Msg) {
     if (m.t === 'hello') {
       let seat = mp.peers.get(from)
       const addr = typeof m.addr === 'string' ? m.addr.toLowerCase() : '', taken = new Set(mp.peers.values())
-      const back = seat === undefined && addr ? [...friendAddr].find(([s, a]) => a.toLowerCase() === addr && !taken.has(s))?.[0] : undefined
+      const owns = () => { try { return typeof m.sig === 'string' && ethers.verifyMessage(helloMsg(mp!.code, from), m.sig).toLowerCase() === addr } catch { return false } }
+      const back = seat === undefined && addr && owns() ? [...friendAddr].find(([s, a]) => a.toLowerCase() === addr && !taken.has(s))?.[0] : undefined
       if (back !== undefined && g.phase !== 'lobby') { // a friend came back (a reload, a lost connection): their own seat, their own chain seat
         clearTimeout(holding.get(back)); holding.delete(back)
         g.rejoin(back); mp.peers.set(from, seat = back)
@@ -355,7 +362,7 @@ function onNet(m: Msg) {
       const seat = mp.peers.get(from)!
       mp.peers.delete(from); clearTimeout(holding.get(seat)); holding.delete(seat)
       toast(`${g.players[seat].name} left the game. A bot keeps their seat.`)
-      if (g.phase === 'lobby') { friendAddr.delete(seat); picks.delete(seat); g.leave(seat) } else if (sealedT) g.goAway(seat); else g.drop(seat)
+      if (g.phase === 'lobby') { friendAddr.delete(seat); picks.delete(seat); g.leave(seat) } else if (sealedT) awaySeat(seat); else g.drop(seat)
       remotes(); sync(); share(); watch()
     } else if (m.t === 'gone' && mp.peers.has(from)) {
       const seat = mp.peers.get(from)!, name = g.players[seat].name
@@ -366,8 +373,8 @@ function onNet(m: Msg) {
       holdSeat(seat); remotes(); sync(); render()
     }
   } else {
-    if (from === mp.hostId || m.t === 'host') { clearTimeout(hostGone); hostGone = 0 }
-    if (m.t === 'host' && from !== mp.hostId) { mp.hostId = from; sayHello() } // the host is back in a new tab: knock again
+    if (m.t === 'host' && from !== mp.hostId) { if (!hostGone) return; mp.hostId = from; sayHello() } // the host is back in a new tab: knock again (only while the host is gone: any member can send 'host')
+    if (from === mp.hostId) { clearTimeout(hostGone); hostGone = 0 }
     if (m.t === 'seat' && m.to === mp.net.id && typeof m.seat === 'number') { mp.seat = m.seat; mp.hostId = from; scene.actors.clear() }
     else if (m.t === 'state' && typeof m.s === 'string' && mp.seat >= 0 && from === mp.hostId) { if (Array.isArray(m.looks)) for (const [n, c] of m.looks as [string, string][]) setLook(String(n), String(c)); load(m.s, m.clock) }
     else if (m.t === 'sealed' && m.to === mp.net.id && typeof m.id === 'string' && Array.isArray(m.chainOf)) void friendSeal(m.id, String(m.contract), (m.chainOf as unknown[]).map(Number), typeof m.runner === 'string' ? m.runner : undefined)
@@ -405,9 +412,11 @@ function hostRoom(code = newCode(), resumed = false) {
   history.replaceState(null, '', `?room=${code}`)
   clockT ||= window.setInterval(() => { if (mp?.host && g.phase === 'explore') mp.net.send({ t: 'clock', clock: dayLeft }) }, 1000)
 }
+/** What a returning friend signs: their seat goes back only to the wallet that owns it (an address alone is public on chain). */
+const helloMsg = (code: string, id: string) => `Hollowmere room ${code}: seat for ${id}`
 function sayHello() {
   const net = mp?.net
-  if (net && !mp!.host) void tabWallet(playMode === 'own' ? ownSigner : null).then(w => net.send({ t: 'hello', name: myName || 'Guest', pick: myPick, addr: w.address }))
+  if (net && !mp!.host) void tabWallet(playMode === 'own' ? ownSigner : null).then(async w => net.send({ t: 'hello', name: myName || 'Guest', pick: myPick, addr: w.address, sig: await w.signMessage(helloMsg(net.code, net.id)) }))
 }
 function joinCode(code: string) {
   if (!/^[A-Z]{4}$/.test(code)) return toast('A room code is four letters.')
@@ -1499,6 +1508,7 @@ function bellToast(taken: number) {
 
 function nightFalls() {
   hideToast()
+  if (g.phase !== 'night' && g.phase !== 'end') return watch() // a friend left while you read the reveal, and the night already went ahead
   sync()
   if (g.phase === 'end') return render()
   stage = `${g.day}:night` // so a game that ends tonight goes to the dawn, not back to the slates
@@ -1859,7 +1869,8 @@ function act(a: string, id: number) {
     case 'quit': {
       if (Date.now() - quitArm > 4000) { quitArm = Date.now(); break } // first tap arms it
       quitArm = 0; $('drawer').hidden = true
-      if (mp) { const n = mp.net; void n.send({ t: mp.host ? 'ended' : 'bye' }).finally(() => n.close()); mp.net = { ...n, close() {} }; leaveRoom() } // close only once the goodbye has landed else { localStorage.removeItem('hm.resume'); act('again', 0) }
+      localStorage.removeItem('hm.resume') // an ended game never comes back as RESUME
+      if (mp) { const n = mp.net; void n.send({ t: mp.host ? 'ended' : 'bye' }).finally(() => n.close()); mp.net = { ...n, close() {} }; leaveRoom() } else act('again', 0) // a room closes only once the goodbye has landed
       sheet = { k: 'title', panel: known() ? 'lobby' : 'mode' }; break
     }
     case 'buy': {

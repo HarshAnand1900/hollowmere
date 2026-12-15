@@ -469,7 +469,6 @@ export class Game {
     this.players[id].name = CAST[id - 1][0]
   }
 
-  /** A person left mid-game: a bot plays their seat from now on, and anything that was only waiting for them goes ahead. */
   /** Sealed: friends who left. The runner sends a blank for them on chain, so the castle counts them blank too. */
   away: number[] = []
   isAway(id: number) { return !!this.away?.includes(id) }
@@ -477,13 +476,18 @@ export class Game {
   goAway(id: number) { if (!this.isAway(id)) (this.away ??= []).push(id); this.drop(id) }
   /** They came back: their seat is theirs again (their own tab sends their moves on chain). */
   rejoin(id: number) { const i = (this.away ??= []).indexOf(id); if (i >= 0) this.away.splice(i, 1); /* in place: a running chain phase reads this list */ if (!this.humans.includes(id)) this.humans.push(id); this.L[id] ??= newLens() }
+  /** A person left mid-game: a bot plays their seat from now on, and anything that was only waiting for them goes ahead. */
   drop(id: number) {
     if (id === 0) return
     this.humans = this.humans.filter(h => h !== id)
     const waiting = (done: (h: number) => boolean) => this.humans.some(h => this.players[h].alive && !done(h))
     if (this.phase === 'table' && this.cast.length && !waiting(h => this.cast.includes(h))) { const h = this.cast[0]; this.as(h, () => this.vote(this.log.votes[h])) }
     const ins = Object.keys(this.nightIn).map(Number).filter(h => this.isHuman(h))
-    if (this.phase === 'night' && ins.length && !waiting(h => !!this.nightIn[h])) { const h = ins[0], x = this.nightIn[h]; this.as(h, () => { this.nightChoice = x.ch; this.night(x.victim, x.o) }) }
+    if (this.phase === 'night' && !waiting(h => !!this.nightIn[h])) {
+      const h = ins[0]
+      if (h === undefined) this.night() // nobody living is left to wait for (the host is a ghost): the night goes ahead
+      else { const x = this.nightIn[h]; this.as(h, () => { this.nightChoice = x.ch; this.night(x.victim, x.o) }) }
+    }
   }
   /** Small per-person moves the screen makes: a night card picked, coins picked up. */
   choose(ch: NightChoice) { this.nightChoice = ch }
