@@ -1,3 +1,5 @@
+/* numbers: Silkscreen's 2 reads as a Z, so digits use Silkscreen's regular weight, where they stay clear (play-test) */
+@font-face { font-family: 'HM Digits'; src: url(https://fonts.gstatic.com/s/silkscreen/v6/m8JXjfVPf62XiF7kO-i9YLNlaw.woff2) format('woff2'); unicode-range: U+0030-0039, U+0025, U+002B; font-weight: 100 900; font-display: swap; }
 /* Pixel UI: flat dark panels, hard edges, filled active tabs, tiny spaced labels, big blocky numbers.
    Accent is candle gold; red is for Traitors and blood, blue for ghosts, green only for a hit. */
 :root {
@@ -13,7 +15,7 @@
   --red: #ff5d6c;
   --blue: #8fd0ff;
   --ok: #6fdc8c;
-  --px: 'Silkscreen', monospace;
+  --px: 'HM Digits', 'Silkscreen', monospace;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -1480,11 +1482,26 @@ kbd { font: .62rem var(--px); color: var(--ink); background: var(--panel-2); pad
     linear-gradient(180deg, #0b0a13, #0f0c16 50%, #0b0a13); }
 /* the crest logo (play-test: the candle and plain word read small) */
 .tlogo, .vlogo { display: flex; align-items: center; gap: 12px; }
-.tlogo img, .vlogo img { image-rendering: pixelated; box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--bronze), 0 0 18px #f2c14e55; animation: crest 3s steps(3) infinite; }
+.tlogo img, .vlogo img { image-rendering: pixelated; filter: drop-shadow(2px 2px 0 #000) drop-shadow(0 0 8px #ff3d5a55); animation: crest 3s steps(3) infinite; }
 .tlogo span, .vlogo span { display: grid; font: 700 1.25rem var(--px); letter-spacing: .18em; color: var(--gold); text-shadow: 2px 2px 0 #000, 0 0 14px #f2c14e44; line-height: 1; }
 .vlogo span { font-size: 1rem; }
 .tlogo b, .vlogo b { font: inherit; white-space: nowrap; } .tlogo i, .vlogo i { font-style: normal; color: var(--ink); }
 .tlogo small { margin-top: 6px; font: 700 .48rem var(--px); letter-spacing: .24em; color: var(--muted); text-shadow: 1px 1px 0 #000; }
-@keyframes crest { 50% { box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--bronze), 0 0 26px #f2c14e88; } }
+@keyframes crest { 50% { filter: drop-shadow(2px 2px 0 #000) drop-shadow(0 0 14px #ff3d5a99); } }
 @media (max-width: 640px) { .tlogo small { display: none; } .tlogo span { font-size: 1rem; } }
+/* landing: sparks rise from the castle's hearths behind each section, and each section steps in as it scrolls into view */
+.tsec .embers { position: absolute; inset: -200px 0 0; z-index: -1; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(#ffb04a 1px, transparent 1.6px), radial-gradient(#ff6a3d 1px, transparent 1.6px), radial-gradient(#ffe08a 1.2px, transparent 1.8px);
+  background-size: 190px 210px, 260px 300px, 340px 380px; background-position: 20px 40px, 120px 160px, 60px 260px;
+  animation: embers 14s steps(56) infinite; mask-image: linear-gradient(0deg, #000 10%, transparent 85%); }
+.tsec:nth-of-type(even) .embers { animation-duration: 18s; opacity: .4; }
+@keyframes embers { to { background-position: 60px -380px, 90px -440px, 120px -500px; } }
+.tsec h2 { position: relative; } .tsec h2::after { content: ''; position: absolute; left: 0; right: 0; bottom: -10px; height: 2px; margin: auto; width: 0; background: var(--gold); box-shadow: 0 0 10px var(--gold); transition: width .6s steps(8); }
+.tsec:hover h2::after { width: 120px; }
+@supports (animation-timeline: view()) {
+  .tsec > :not(.embers) { animation: step-in linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+  .tsec .tsteps > *, .tsec .tcards > *, .tsec .twin > *, .tsec .titems > *, .tsec .tclips > * { animation: step-in linear both; animation-timeline: view(); animation-range: entry 10% entry 80%; }
+  @keyframes step-in { from { opacity: 0; translate: 0 34px; filter: brightness(1.8) saturate(.4); } }
+}
+@media (prefers-reduced-motion: reduce) { .tsec .embers, .tsec > *, .tsec .tsteps > * { animation: none !important; } }
 

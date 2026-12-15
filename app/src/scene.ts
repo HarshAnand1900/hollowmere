@@ -784,7 +784,7 @@ export class Scene {
       this.stamp(c, p.x * T, p.y * T, p.w * T, p.h * T, k => this.prop(k, r))
     }
     c.globalCompositeOperation = 'multiply'; c.fillStyle = '#c9cfe8'; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over' // moonlit night tone
-    c.font = '700 16px Silkscreen, monospace'
+    c.font = '700 16px "HM Digits", Silkscreen, monospace'
     c.fillStyle = '#ffffff2a'
     for (const r of ROOMS) c.fillText(r.label.toUpperCase(), (r.x + 1) * T + 8, (r.y + r.h - 1) * T - 10)
   }
@@ -1192,7 +1192,7 @@ export class Scene {
       }
       case 'forecast': // a slate board on the wall, chalked with tomorrow's weather
         box('#3a2414', x + 2, y + 6, w - 4, h - 10); box('#2a3a30', x + 6, y + 10, w - 12, h - 18)
-        c.fillStyle = '#e8e0cc'; c.font = '700 9px Silkscreen, monospace'; c.fillText('FORECAST', x + 12, y + 22); c.fillRect(x + 12, y + 28, w - 30, 2); c.fillRect(x + 12, y + 34, w - 44, 2); break
+        c.fillStyle = '#e8e0cc'; c.font = '700 9px "HM Digits", Silkscreen, monospace'; c.fillText('FORECAST', x + 12, y + 22); c.fillRect(x + 12, y + 28, w - 30, 2); c.fillRect(x + 12, y + 34, w - 44, 2); break
       case 'lakemark': // a painted gauge: the lake creeps up it day by day
         box('#d8d0bc', cx - 6, y + 2, 12, h - 4); for (let i = 0; i < 4; i++) box(['#5aa06a', '#c9a35a', '#c8703a', '#a3192e'][i], cx - 6, y + 4 + i * 10, 12, 8); break
       case 'throne': box('#8a1e2e', x + 30, y + 10, w - 60, h - 10); box('#c9a35a', x + 26, y + 8, w - 52, 5); box('#c9a35a', cx - 3, y + 2, 6, 8); break
@@ -1614,7 +1614,7 @@ export class Scene {
     c.fillStyle = '#00000040'; c.fillRect(x + 11, y + 34 - breath, 6, 40 + breath)
     c.fillStyle = '#efe6d2'; c.fillRect(x - 17, y + 32 - breath, 34, 5) // the sheet turned over it
     if (flip) { c.restore(); y += bed!.h * T - 50 } // the z's float up from where the head lies
-    c.font = '700 11px Silkscreen, monospace'; c.fillStyle = '#8fd0ff'
+    c.font = '700 11px "HM Digits", Silkscreen, monospace'; c.fillStyle = '#8fd0ff'
     for (let k = 0; k < 3; k++) { const q = (this.t * 0.5 + k / 3 + a.id * 0.13) % 1; c.globalAlpha = Math.sin(q * Math.PI) * 0.9; c.fillText(k === 2 ? 'Z' : 'z', x + 14 + q * 10 + k * 3, y + 14 - q * 26) }
     c.globalAlpha = 1
   }
@@ -1627,7 +1627,7 @@ export class Scene {
       c.fillStyle = '#00000060'; c.beginPath(); c.ellipse(x, y + 12, npc.kind === 'cat' ? 9 : 13, 4, 0, 0, 7); c.fill()
       c.save(); c.translate(x, y + 12 - (SH + 1) * 2); if (a.face < 0) c.scale(-1, 1)
       c.drawImage(img, -(SW + 2), 0, (SW + 2) * 2, (SH + 2) * 2); c.restore()
-      if (npc.asleep && Math.sin(this.t * 2) > 0) { c.font = '700 12px Silkscreen, monospace'; c.fillStyle = '#8fd0ff'; c.fillText('z', x + 14, y - 10 - (this.t * 8) % 10) }
+      if (npc.asleep && Math.sin(this.t * 2) > 0) { c.font = '700 12px "HM Digits", Silkscreen, monospace'; c.fillStyle = '#8fd0ff'; c.fillText('z', x + 14, y - 10 - (this.t * 8) % 10) }
       return
     }
     if (npc && spirit(npc.kind)) {
@@ -1731,7 +1731,7 @@ export class Scene {
       const x = o.x * T, y = o.y * T, w = o.w * T, h = o.h * T, cx = x + w / 2, k = 0.5 + 0.5 * Math.sin(t * 4)
       c.strokeStyle = `rgba(255,93,108,${0.45 + 0.5 * k})`; c.lineWidth = 3; c.strokeRect(x + 2, y + 6, w - 4, h - 4)
       c.fillStyle = `rgba(255,93,108,${0.12 + 0.18 * k})`; c.fillRect(x + 4, y + 8, w - 8, h - 8)
-      c.font = '700 9px Silkscreen, monospace'; c.textAlign = 'center'; c.fillStyle = '#1a0608'; c.fillRect(cx - 32, y + h + 2, 64, 13)
+      c.font = '700 9px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'; c.fillStyle = '#1a0608'; c.fillRect(cx - 32, y + h + 2, 64, 13)
       c.fillStyle = '#ff5d6c'; c.fillText('TO TURRET', cx, y + h + 12); c.textAlign = 'start'
     }
     { // the Rain Loggia: rain, the odd flash of lightning, a swinging vane, the barometer needle and the thermometer
@@ -1751,14 +1751,14 @@ export class Scene {
       // the thermometer on the plinth, with today's reading
       const tx = sx - 44, ty = sy - 20
       c.fillStyle = '#e8e0cc'; c.fillRect(tx - 3, ty, 6, 44); c.fillStyle = '#a3192e'; c.fillRect(tx - 1, ty + 44 - this.temp * 3, 2, this.temp * 3); c.beginPath(); c.arc(tx, ty + 46, 5, 0, 7); c.fill()
-      c.font = '700 11px Silkscreen, monospace'; c.fillStyle = '#e8e0cc'; c.fillText(`${this.temp}°C`, tx - 14, ty - 6)
+      c.font = '700 11px "HM Digits", Silkscreen, monospace'; c.fillStyle = '#e8e0cc'; c.fillText(`${this.temp}°C`, tx - 14, ty - 6)
     }
     const P = (id: Area) => ROOM[id].prop
     const O = '#09091a'
     { // the Steward's counter in the Great Hall: a hanging sign, so the shop can be found
       const hp = P('hall'), hx = (hp.x + hp.w / 2) * T, hy = hp.y * T - 30, sway = Math.sin(t * 1.2) * 1.5
       c.fillStyle = '#3a2414'; c.fillRect(hx - 1, hy - 14, 2, 10)
-      c.font = '700 9px Silkscreen, monospace'; const hw = c.measureText('◉ STEWARD · SHOP').width / 2 + 8
+      c.font = '700 9px "HM Digits", Silkscreen, monospace'; const hw = c.measureText('◉ STEWARD · SHOP').width / 2 + 8
       c.fillStyle = '#09091a'; c.fillRect(hx - hw - 2 + sway, hy - 5, hw * 2 + 4, 20); c.fillStyle = '#5a3a1e'; c.fillRect(hx - hw + sway, hy - 3, hw * 2, 16)
       c.textAlign = 'center'; c.fillStyle = '#f2c14e'; c.fillText('◉ STEWARD · SHOP', hx + sway, hy + 8); c.textAlign = 'start'
     }
@@ -2082,11 +2082,11 @@ export class Scene {
       c.fillStyle = '#f2c14e'; c.beginPath() // a chevron pointing through the door
       c.moveTo(mx + dx * (10 + bob) , my + dy * (10 + bob)); c.lineTo(mx - dy * 7 + dx * bob, my - dx * 7 + dy * bob); c.lineTo(mx + dy * 7 + dx * bob, my + dx * 7 + dy * bob); c.fill()
       if (this.access.secret && d < T * 1.9) { // the Hollow's own hint: this one can be barred (B)
-        c.font = '700 9px Silkscreen, monospace'; c.textAlign = 'center'; const bx = mx - dx * T * 1.2, by = my - dy * T * 1.2 + (across ? 0 : 18)
+        c.font = '700 9px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'; const bx = mx - dx * T * 1.2, by = my - dy * T * 1.2 + (across ? 0 : 18)
         c.fillStyle = '#09091acc'; c.fillRect(bx - 30, by - 9, 60, 13); c.fillStyle = '#ff5d6c'; c.fillText('B · BAR IT', bx, by + 1); c.textAlign = 'start'
       }
       if (k > 0.35) {
-        c.font = '700 9px Silkscreen, monospace'; c.textAlign = 'center'
+        c.font = '700 9px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'
         const lx = mx + dx * T * 1.3, ly = my + dy * T * 1.3 + (across ? 0 : -14), tw = c.measureText(name.toUpperCase()).width + 8
         c.fillStyle = '#09091acc'; c.fillRect(lx - tw / 2, ly - 9, tw, 13); c.fillStyle = '#f2e8d0'; c.fillText(name.toUpperCase(), lx, ly + 1); c.textAlign = 'start'
       }
@@ -2109,22 +2109,43 @@ export class Scene {
         const tw = (this.t * 1.3 + k.x * 0.01) % 1.6 // a star twinkles above it every second or two
         if (tw < 0.35) { const s = 3 + 7 * Math.sin(tw / 0.35 * Math.PI), sy = k.y - 24; c.fillStyle = '#ffffff'; c.fillRect(k.x - s, sy - 1, s * 2, 2); c.fillRect(k.x - 1, sy - s, 2, s * 2) }
       }
-      if (k.kind === 'coin') { // a thick silver coin, spinning: rim, face, a stamped mark and a glint
-        const y0 = k.y - 4 + b, w = Math.max(1.5, 11 * Math.abs(Math.cos(this.t * 2.4 + k.y))), edge = w < 4
+      if (k.kind === 'coin') { // a polished silver coin, spinning: milled edge, a crowned keyhole struck in relief, light sweeping across
+        const sp = this.t * 2.4 + k.y, cs = Math.cos(sp), y0 = k.y - 4 + b, w = Math.max(1.5, 11 * Math.abs(cs)), edge = w < 4
         c.fillStyle = '#00000066'; c.beginPath(); c.ellipse(k.x, k.y + 11, 11, 4, 0, 0, 7); c.fill()
-        c.fillStyle = '#5d6878'; c.beginPath(); c.ellipse(k.x + 1, y0 + 1, w + 1, 12, 0, 0, 7); c.fill() // the rim, a shade darker
-        c.fillStyle = edge ? '#c7d0dc' : '#dfe6ef'; c.beginPath(); c.ellipse(k.x, y0, w, 11, 0, 0, 7); c.fill()
-        if (!edge) {
-          c.fillStyle = '#aab4c2'; c.beginPath(); c.ellipse(k.x, y0, w * 0.68, 7.5, 0, 0, 7); c.fill()
-          c.fillStyle = '#eef3f9'; c.fillRect(k.x - Math.round(w * 0.2), y0 - 4, Math.max(1, Math.round(w * 0.4)), 8) // the stamped bar
-          c.fillStyle = '#ffffff'; c.fillRect(k.x - Math.round(w * 0.55), y0 - 8, 3, 3)
+        c.fillStyle = '#4e5868'; c.beginPath(); c.ellipse(k.x + (cs > 0 ? 1.5 : -1.5), y0, w + 1.5, 12, 0, 0, 7); c.fill() // its thickness
+        if (edge) { c.fillStyle = '#c9d2de'; c.fillRect(k.x - w, y0 - 11, w * 2, 22); c.fillStyle = '#8a95a6'; for (let i = -10; i < 11; i += 3) c.fillRect(k.x - w, y0 + i, w * 2, 1) } // the milled edge
+        else {
+          const g = c.createLinearGradient(k.x - w, y0 - 11, k.x + w, y0 + 11), sh = (Math.sin(sp) + 1) / 2 // light moves across as it turns
+          g.addColorStop(0, '#9aa6b8'); g.addColorStop(Math.max(0, sh - 0.25), '#e4eaf2'); g.addColorStop(sh, '#ffffff'); g.addColorStop(Math.min(1, sh + 0.25), '#d2dae6'); g.addColorStop(1, '#8a96a8')
+          c.fillStyle = g; c.beginPath(); c.ellipse(k.x, y0, w, 11, 0, 0, 7); c.fill()
+          c.strokeStyle = '#7f8b9c'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(k.x, y0, w * 0.78, 8.6, 0, 0, 7); c.stroke() // the struck rim
+          const f = w / 11 // the device: a keyhole under a crown, squeezed as the coin turns
+          c.fillStyle = '#6f7b8e'; c.beginPath(); c.ellipse(k.x, y0 - 1, 2.6 * f, 2.6, 0, 0, 7); c.fill(); c.fillRect(k.x - 1.3 * f, y0, 2.6 * f, 5)
+          c.fillRect(k.x - 3.5 * f, y0 - 7, 7 * f, 1.6); for (const d of [-3, 0, 3]) c.fillRect(k.x + d * f - 0.6 * f, y0 - 9, 1.2 * f, 2)
+          c.fillStyle = '#ffffff'; c.fillRect(k.x - w * 0.55, y0 - 7, 2, 4); c.fillRect(k.x - w * 0.55 - 1, y0 - 6, 4, 2) // a hard glint
         }
-      } else if (k.kind === 'purse') { // a leather purse wedged in a crack, a glint of gold; a ring fills while you pry it loose
-        c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 8, 9, 3, 0, 0, 7); c.fill()
-        c.fillStyle = '#6a4424'; c.fillRect(k.x - 7, k.y - 6, 14, 12); c.fillStyle = '#8a5a30'; c.fillRect(k.x - 5, k.y - 9, 10, 4)
-        c.fillStyle = '#3a2414'; c.fillRect(k.x - 6, k.y - 7, 12, 2)
-        if (Math.sin(this.t * 3 + k.x) > 0.6) { c.fillStyle = '#ffffff'; c.fillRect(k.x + 3, k.y - 4, 2, 2) }
-        if (k.pry) { c.strokeStyle = '#dfe6ef'; c.lineWidth = 3; c.beginPath(); c.arc(k.x, k.y - 24, 7, -Math.PI / 2, -Math.PI / 2 + Math.min(1, k.pry / PRY) * Math.PI * 2); c.stroke() }
+        if (Math.abs(cs) > 0.97) { const s2 = 5; c.fillStyle = '#ffffff'; c.fillRect(k.x + 7 - s2, y0 - 9, s2 * 2, 1.5); c.fillRect(k.x + 7 - 0.75, y0 - 9 - s2, 1.5, s2 * 2) } // a star flashes face-on
+      } else if (k.kind === 'purse') { // a fat leather pouch, cinched with a gold cord, silver spilling from its mouth; it shakes harder as you pry
+        const pr = k.pry ? Math.min(1, k.pry / PRY) : 0, jig = Math.sin(this.t * (pr ? 30 : 2.2) + k.x) * (pr ? 1.5 + pr * 2 : 1)
+        c.save(); c.translate(k.x, k.y); c.rotate(jig * 0.03); c.scale(1.4, 1.4)
+        c.fillStyle = '#00000066'; c.beginPath(); c.ellipse(0, 11, 13, 4, 0, 0, 7); c.fill()
+        const lg = c.createRadialGradient(-4, -1, 2, 0, 2, 14); lg.addColorStop(0, '#c88a50'); lg.addColorStop(0.55, '#8a5228'); lg.addColorStop(1, '#4a2810')
+        c.fillStyle = lg; c.beginPath(); c.moveTo(-5, -6); c.bezierCurveTo(-15, -3, -14, 11, 0, 11); c.bezierCurveTo(14, 11, 15, -3, 5, -6); c.closePath(); c.fill(); c.strokeStyle = '#1a0c04'; c.lineWidth = 1.4; c.stroke() // the belly, outlined so it reads at pixel size
+        c.fillStyle = '#ffffff22'; c.beginPath(); c.ellipse(-5, 1, 3, 5, -0.4, 0, 7); c.fill() // leather sheen
+        c.fillStyle = '#d8b88a'; for (let i = -3; i <= 3; i++) c.fillRect(i * 3 - 0.5, 8 - Math.abs(i) * 0.6, 1, 1) // stitching
+        c.fillStyle = '#5a3418'; c.beginPath(); c.moveTo(-5, -6); c.lineTo(-8, -12); c.lineTo(8, -12); c.lineTo(5, -6); c.closePath(); c.fill(); c.stroke() // the gathered neck
+        for (const [cx2, cy2] of [[-4, -13], [1, -15.5], [5, -12.5]]) { // silver showing at the mouth
+          c.fillStyle = '#4e5868'; c.beginPath(); c.ellipse(cx2, cy2 + 1, 4, 2.6, 0, 0, 7); c.fill()
+          c.fillStyle = '#eef3f9'; c.beginPath(); c.ellipse(cx2, cy2, 3.6, 2.2, 0, 0, 7); c.fill(); c.fillStyle = '#ffffff'; c.fillRect(cx2 - 2, cy2 - 1, 1.5, 1) }
+        c.fillStyle = '#e0a83a'; c.fillRect(-7, -7, 14, 2); c.fillStyle = '#ffe08a'; c.fillRect(-7, -7, 14, 1) // the gold cord
+        c.fillStyle = '#e0a83a'; c.fillRect(5, -6, 1.5, 6); c.fillRect(4, 0, 3.5, 2.5); c.fillStyle = '#c98a2a'; c.fillRect(4.5, 2.5, 2.5, 1.5) // its tassel
+        if ((this.t * 0.8 + k.x * 0.01) % 2 < 0.2) { c.fillStyle = '#ffffff'; c.fillRect(1, -16, 2, 2); c.fillRect(0, -15, 4, 0.8) } // a coin winks
+        c.restore()
+        if (pr) { // the prying ring: silver, with a bright head
+          c.strokeStyle = '#00000088'; c.lineWidth = 5; c.beginPath(); c.arc(k.x, k.y - 28, 8, 0, 7); c.stroke()
+          c.strokeStyle = '#dfe6ef'; c.lineWidth = 3; c.beginPath(); c.arc(k.x, k.y - 28, 8, -Math.PI / 2, -Math.PI / 2 + pr * Math.PI * 2); c.stroke()
+          const an = -Math.PI / 2 + pr * Math.PI * 2; c.fillStyle = '#ffffff'; c.fillRect(k.x + Math.cos(an) * 8 - 1.5, k.y - 28 + Math.sin(an) * 8 - 1.5, 3, 3)
+        }
       } else if (k.kind === 'candle') {
         c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(k.x, k.y + 10, 8, 3, 0, 0, 7); c.fill()
         c.fillStyle = '#7a1e2e'; c.fillRect(k.x - 4, k.y - 8, 8, 18)
@@ -2203,7 +2224,7 @@ export class Scene {
     for (const p of this.parts) {
       const k = 1 - p.life / p.max
       c.globalAlpha = Math.min(1, k * 2)
-      if (p.text) { c.font = '700 16px Silkscreen, monospace'; c.textAlign = 'center'; c.fillStyle = '#000'; c.fillText(p.text, p.x + 2, p.y + 2); c.fillStyle = p.col; c.fillText(p.text, p.x, p.y); c.textAlign = 'start' }
+      if (p.text) { c.font = '700 16px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'; c.fillStyle = '#000'; c.fillText(p.text, p.x + 2, p.y + 2); c.fillStyle = p.col; c.fillText(p.text, p.x, p.y); c.textAlign = 'start' }
       else { c.fillStyle = p.col; c.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size) }
     }
     c.globalAlpha = 1
@@ -2268,7 +2289,7 @@ export class Scene {
     c.setTransform(dpr, 0, 0, dpr, 0, 0)
     if ((!this.night && !this.lightsUp || this.nightWalk) && !this.paused && !this.ghost && this.me) this.pointer(c)
     c.textAlign = 'center'
-    c.font = '700 11px Silkscreen, monospace'
+    c.font = '700 11px "HM Digits", Silkscreen, monospace'
     for (const a of list) {
       if (a.seen < 0.3 || a.isYou) continue
       const s = this.toScreen(a.x, a.y - 58)
@@ -2278,9 +2299,9 @@ export class Scene {
       const label = (('kind' in a) ? a.name : this.nameOf(a.id) ?? a.name).toUpperCase()
       const tw = c.measureText(label).width + 10
       if ('kind' in a) { // staff: a plain grey badge, so nobody mistakes them for a guest
-        c.font = '700 9px Silkscreen, monospace'; const sw2 = c.measureText(label).width + 8
+        c.font = '700 9px "HM Digits", Silkscreen, monospace'; const sw2 = c.measureText(label).width + 8
         c.fillStyle = '#1c1c22cc'; c.fillRect(s.x - sw2 / 2, s.y - 9, sw2, 12)
-        c.fillStyle = '#8a8a96'; c.fillText(label, s.x, s.y); c.font = '700 11px Silkscreen, monospace'
+        c.fillStyle = '#8a8a96'; c.fillText(label, s.x, s.y); c.font = '700 11px "HM Digits", Silkscreen, monospace'
       } else { // guests: a plate edged in their colour, with a colour pip
         c.fillStyle = '#140e08e6'; c.fillRect(s.x - tw / 2 - 8, s.y - 12, tw + 8, 16)
         c.strokeStyle = a.color; c.lineWidth = 2; c.strokeRect(s.x - tw / 2 - 8, s.y - 12, tw + 8, 16)
@@ -2289,7 +2310,7 @@ export class Scene {
       }
       c.globalAlpha = 1
     }
-    c.font = '700 10px Silkscreen, monospace'
+    c.font = '700 10px "HM Digits", Silkscreen, monospace'
     for (const l of LINKS) if (l.floor === fl && l.kind !== 'secret' && !l.dead && !twin(l)) {
       const to = l.kind === 'lift' ? 'LIFT' : `${partners(l)[0].floor > l.floor ? '▲' : '▼'} ${l.kind === 'chute' ? 'CHUTE · ' : ''}${FLOOR_LABEL[partners(l)[0].floor]}`
       const s = this.toScreen((l.x + (LINKS.some(o => o.floor === l.floor && o.kind === l.kind && o.y === l.y && o.x === l.x + 1) ? 1 : 0.5)) * T, l.y * T - 30), tw = c.measureText(to).width + 8
@@ -2299,7 +2320,7 @@ export class Scene {
     if (this.near && !this.paused) {
       const p = this.near.prop, s = this.toScreen((p.x + p.w / 2) * T, p.y * T - 34)
       const txt = `E · ${p.verb}`
-      c.font = '700 12px Silkscreen, monospace'
+      c.font = '700 12px "HM Digits", Silkscreen, monospace'
       const tw = c.measureText(txt).width + 18
       c.fillStyle = INK; c.fillRect(s.x - tw / 2 - 2, s.y - 18, tw + 4, 26)
       c.fillStyle = MINT; c.fillRect(s.x - tw / 2, s.y - 16, tw, 22)
@@ -2308,7 +2329,7 @@ export class Scene {
     if (this.curio && !this.near && !this.paused) {
       const cat = this.curio.id.startsWith('cat:') ? this.npcs.find(n => `cat:${n.id}` === this.curio!.id) : null
       const s = cat ? this.toScreen(cat.x, cat.y - 44) : this.toScreen((this.curio.x + 0.5) * T, this.curio.y * T - 34), txt = `E · ${this.curio.verb}`
-      c.font = '700 12px Silkscreen, monospace'; c.textAlign = 'center'
+      c.font = '700 12px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'
       const tw = c.measureText(txt).width + 18
       c.fillStyle = INK; c.fillRect(s.x - tw / 2 - 2, s.y - 18, tw + 4, 26); c.fillStyle = '#c9a0e8'; c.fillRect(s.x - tw / 2, s.y - 16, tw, 22); c.fillStyle = INK; c.fillText(txt, s.x, s.y)
     }
@@ -2322,7 +2343,7 @@ export class Scene {
       const px = this.w - 74, py = this.h - 150
       c.strokeStyle = '#f2c14e44'; c.lineWidth = 2; c.beginPath(); c.arc(px, py, 44, 0, 7); c.stroke()
       c.fillStyle = '#f2c14e33'; c.beginPath(); c.arc(px, py, 18, 0, 7); c.fill()
-      c.font = '700 9px Silkscreen, monospace'; c.fillStyle = '#f2c14ebb'; c.textAlign = 'center'; c.fillText('DRAG TO WALK', px, py + 62); c.textAlign = 'start'
+      c.font = '700 9px "HM Digits", Silkscreen, monospace'; c.fillStyle = '#f2c14ebb'; c.textAlign = 'center'; c.fillText('DRAG TO WALK', px, py + 62); c.textAlign = 'start'
     }
     if (this.w < 640) { if (this.rideFx) this.drawRide(c, this.rideFx) } else { // phones: no minimap (the M map is a tap away)
     // minimap of this floor
@@ -2334,7 +2355,7 @@ export class Scene {
     c.imageSmoothingEnabled = false
     c.globalAlpha = 1
     c.strokeStyle = '#3a2e22'; c.lineWidth = 2; c.strokeRect(mx - 3, my - 3, mw + 6, mh + 6)
-    c.font = '700 10px Silkscreen, monospace'; c.fillStyle = MINT; c.textAlign = 'start'; c.fillText(FLOOR_LABEL[fl], mx, my - 8)
+    c.font = '700 10px "HM Digits", Silkscreen, monospace'; c.fillStyle = MINT; c.textAlign = 'start'; c.fillText(FLOOR_LABEL[fl], mx, my - 8)
     this.dots(c, mx - x0 * ms, my, ms, 3, fl)
     if (this.rideFx) this.drawRide(c, this.rideFx)
     }
@@ -2342,7 +2363,7 @@ export class Scene {
       c.globalAlpha = Math.min(1, this.fade.t * 1.6)
       c.fillStyle = '#080a07'; c.fillRect(0, 0, this.w, this.h)
       c.globalAlpha = Math.min(1, this.fade.t * 2)
-      c.textAlign = 'center'; c.font = '700 28px Silkscreen, monospace'; c.fillStyle = MINT
+      c.textAlign = 'center'; c.font = '700 28px "HM Digits", Silkscreen, monospace'; c.fillStyle = MINT
       c.fillText(this.fade.label, this.w / 2, this.h / 2)
       c.globalAlpha = 1; c.textAlign = 'start'
     }
@@ -2373,8 +2394,8 @@ export class Scene {
     c.fillStyle = '#5ee6c8'; c.beginPath(); c.moveTo(22, 0); c.lineTo(-11, -14); c.lineTo(-3, 0); c.lineTo(-11, 14); c.fill()
     c.fillStyle = '#c8fff0'; c.beginPath(); c.moveTo(22, 0); c.lineTo(-11, -14); c.lineTo(-6, -4); c.fill()
     c.restore()
-    c.font = '700 10px Silkscreen, monospace'; c.textAlign = 'center'
-    c.font = '700 12px Silkscreen, monospace'
+    c.font = '700 10px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'
+    c.font = '700 12px "HM Digits", Silkscreen, monospace'
     const tx = s.x + Math.cos(a) * (r + 40), ty = s.y + Math.sin(a) * (r + 30) + 4, label = g.what.toUpperCase(), tw = c.measureText(label).width + 10
     c.fillStyle = '#06120fdd'; c.fillRect(tx - tw / 2, ty - 12, tw, 17); c.fillStyle = '#5ee6c8'; c.fillText(label, tx, ty)
   }
@@ -2461,7 +2482,7 @@ export class Scene {
       if (y < -80 || y > H2 + 80) continue
       c.fillStyle = '#4a4238'; c.fillRect(0, y + 60, sx, 24); c.fillRect(sx + sw, y + 60, W2 - sx - sw, 24)
       c.fillStyle = '#f2c14e22'; c.fillRect(sx - 120, y - 40, 110, 100)
-      c.font = '700 14px Silkscreen, monospace'; c.textAlign = 'center'; c.fillStyle = '#f2c14e'
+      c.font = '700 14px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'; c.fillStyle = '#f2c14e'
       c.fillText(FLOOR_LABEL[f], sx - 66, y + 10)
     }
     // the cage: a floor, iron bars and you inside it
@@ -2485,7 +2506,7 @@ export class Scene {
     c.fillStyle = '#1a1208'; c.beginPath(); c.arc(dx, dy, rr + 8, Math.PI, 0); c.fill()
     c.fillStyle = '#c9a35a'; c.beginPath(); c.arc(dx, dy, rr + 4, Math.PI, 0); c.lineTo(dx + rr + 4, dy + 4); c.lineTo(dx - rr - 4, dy + 4); c.fill()
     c.fillStyle = '#e8dcc0'; c.beginPath(); c.arc(dx, dy, rr, Math.PI, 0); c.fill()
-    c.font = '700 10px Silkscreen, monospace'; c.textAlign = 'center'
+    c.font = '700 10px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'
     for (let f = 0; f < 4; f++) { const a = Math.PI + (f + 0.5) / 4 * Math.PI; c.fillStyle = f === r.to.floor ? '#a3192e' : '#3a2414'; c.fillText('CGUT'[f], dx + Math.cos(a) * (rr - 12), dy + Math.sin(a) * (rr - 12) + 4) }
     const na = Math.PI + (pos + 0.5) / 4 * Math.PI + Math.sin(this.t * 30) * 0.02
     c.strokeStyle = '#1a1208'; c.lineWidth = 3; c.beginPath(); c.moveTo(dx, dy); c.lineTo(dx + Math.cos(na) * (rr - 6), dy + Math.sin(na) * (rr - 6)); c.stroke()
@@ -2536,7 +2557,7 @@ export class Scene {
       if (r.id === 'wing') for (let i = 0; i < CHAMBERS; i++) { // whose door is whose
         const n = this.actors.get(i)?.name; if (!n) continue
         const k = chamberRect(i), kx = X(k.x / T) + 1.5 * ts, ky = Y(k.y / T) + 1.5 * ts
-        c.font = `700 ${Math.max(7, Math.floor(ts * 0.5))}px Silkscreen, monospace`; c.textAlign = 'center'
+        c.font = `700 ${Math.max(7, Math.floor(ts * 0.5))}px "HM Digits", Silkscreen, monospace`; c.textAlign = 'center'
         c.fillStyle = i === this.me?.id ? '#f2c14e' : '#cbb89a'; c.fillText(i === this.me?.id ? 'YOU' : n.slice(0, 5).toUpperCase(), kx, ky + 3)
       }
       // icon + name, centred; dimmed when done
@@ -2547,15 +2568,15 @@ export class Scene {
       c.drawImage(iconCanvas(r.icon), cx - sz / 2, cy - sz, sz, sz)
       let fs = Math.max(8, Math.min(13, Math.floor(ts * 0.55)))
       const label = r.label.toUpperCase()
-      c.font = `700 ${fs}px Silkscreen, monospace`
-      while (fs > 7 && c.measureText(label).width > rw - 8) { fs--; c.font = `700 ${fs}px Silkscreen, monospace` }
+      c.font = `700 ${fs}px "HM Digits", Silkscreen, monospace`
+      while (fs > 7 && c.measureText(label).width > rw - 8) { fs--; c.font = `700 ${fs}px "HM Digits", Silkscreen, monospace` }
       c.textAlign = 'center'
       c.fillStyle = '#000'; c.fillText(label, cx + 1, cy + fs + 7)
       c.fillStyle = locked ? '#ff5d6c' : canUse ? '#f2c14e' : '#f1e9dc'; c.fillText(label, cx, cy + fs + 6)
       c.globalAlpha = 1
       const tag = done ? 'DONE' : locked ? 'LOCKED' : canUse ? 'USE' : ''
       if (tag) {
-        c.font = '700 8px Silkscreen, monospace'
+        c.font = '700 8px "HM Digits", Silkscreen, monospace'
         const tw = c.measureText(tag).width + 8
         c.fillStyle = done ? '#3a3026' : locked ? '#ff5d6c' : '#f2c14e'; c.fillRect(rx + rw - tw - 4, ry + 4, tw, 12)
         c.fillStyle = done ? '#9a8c7a' : '#1a1208'; c.fillText(tag, rx + rw - tw / 2 - 4, ry + 13)
@@ -2569,10 +2590,10 @@ export class Scene {
       const ok = l.kind === 'lift' || linkOk(l, to, this.access)
       c.fillStyle = '#000'; c.fillRect(lx - b / 2 - 2, ly - b / 2 - 2, b + 4, b + 4)
       c.fillStyle = l.kind === 'secret' ? '#ff5d6c' : ok ? '#f2c14e' : '#5a4e42'; c.fillRect(lx - b / 2, ly - b / 2, b, b)
-      c.font = `700 ${Math.round(b * 0.6)}px Silkscreen, monospace`; c.textAlign = 'center'
+      c.font = `700 ${Math.round(b * 0.6)}px "HM Digits", Silkscreen, monospace`; c.textAlign = 'center'
       c.fillStyle = '#1a1208'; c.fillText(sym, lx, ly + b * 0.22)
       const txt = l.kind === 'lift' ? 'LIFT' : hatch ? `HATCH → ${(areaAt((to.x + 0.5) * T, (to.y + 0.5) * T) ? ROOM[areaAt((to.x + 0.5) * T, (to.y + 0.5) * T)!].label : FLOOR_LABEL[to.floor]).toUpperCase()}` : `${l.kind === 'secret' ? 'SECRET → ' : ''}${FLOOR_LABEL[to.floor]}${ok ? '' : ' (CLOSED)'}`
-      c.font = '700 9px Silkscreen, monospace'
+      c.font = '700 9px "HM Digits", Silkscreen, monospace'
       const tw = c.measureText(txt).width + 8
       c.fillStyle = '#0d0b09dd'; c.fillRect(lx - tw / 2, ly + b / 2 + 4, tw, 13)
       c.fillStyle = ok ? '#f2c14e' : '#9a8c7a'; c.fillText(txt, lx, ly + b / 2 + 14)
@@ -2585,7 +2606,7 @@ export class Scene {
     for (const a of this.floodAreas) {
       const r = ROOM[a]; if (r.floor !== fl) continue
       c.strokeStyle = `rgba(58,123,213,${0.5 + pulse * 0.5})`; c.lineWidth = 4; c.strokeRect(X(r.x + 1) - 4, Y(r.y + 1) - 4, (r.w - 2) * ts + 8, (r.h - 2) * ts + 8)
-      c.font = '700 10px Silkscreen, monospace'; c.textAlign = 'center'; c.fillStyle = '#8fc0ff'; c.fillText('FLOOD STATION', X(r.x + r.w / 2), Y(r.y + 1) - 8)
+      c.font = '700 10px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'; c.fillStyle = '#8fc0ff'; c.fillText('FLOOD STATION', X(r.x + r.w / 2), Y(r.y + 1) - 8)
     }
     // guests while the spyglass lasts, then you
     if (this.spying && !this.night) for (const a of this.actors.values()) {
@@ -2597,12 +2618,12 @@ export class Scene {
       const ax = ox + (this.me.x / T - x0) * ts, ay = oy + this.me.y / T * ts, k = 6 + pulse * 3
       c.strokeStyle = '#f2c14e'; c.lineWidth = 2; c.strokeRect(ax - k - 4, ay - k - 4, (k + 4) * 2, (k + 4) * 2)
       c.fillStyle = '#000'; c.fillRect(ax - 7, ay - 7, 14, 14); c.fillStyle = '#f2c14e'; c.fillRect(ax - 5, ay - 5, 10, 10)
-      c.font = '700 10px Silkscreen, monospace'; c.textAlign = 'center'
+      c.font = '700 10px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'
       c.fillStyle = '#000'; c.fillRect(ax - 18, ay - 30, 36, 14); c.fillStyle = '#f2c14e'; c.fillText('YOU', ax, ay - 19)
     }
     if (lockNote) {
       c.fillStyle = '#0d0b09cc'; c.fillRect(0, 0, w, h)
-      c.font = '700 20px Silkscreen, monospace'; c.textAlign = 'center'
+      c.font = '700 20px "HM Digits", Silkscreen, monospace'; c.textAlign = 'center'
       c.fillStyle = '#f2c14e'; c.fillText(lockNote, w / 2, h / 2)
     }
     c.textAlign = 'start'

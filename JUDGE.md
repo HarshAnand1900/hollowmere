@@ -11,7 +11,7 @@ Hollowmere is a castle social-deduction game. A few guests are secretly **Hollow
 | One game, line by line | `https://hollowmere-fhe.duckdns.org/?verify=<game id>` |
 | Silver token (ERC-7984, source verified) | cSILVER: [`0xc26a46a58D736fF73bb409Aa48979F17e800C260`](https://sepolia.etherscan.io/address/0xc26a46a58D736fF73bb409Aa48979F17e800C260#code) · [Blockscout](https://eth-sepolia.blockscout.com/address/0xc26a46a58D736fF73bb409Aa48979F17e800C260) |
 | Contract (Sepolia, source verified) | [`0xd148b5f967FA9A15726dbf541d2dfcC3267028E2`](https://sepolia.etherscan.io/address/0xd148b5f967FA9A15726dbf541d2dfcC3267028E2) |
-| Demo video | https://x.com/harsh1900h/status/2132535377647038489 |
+| Demo video | [YouTube](https://youtu.be/xMibvoRz80Q) · [X](https://x.com/harsh1900h/status/2132535377647038489) |
 
 Desktop with a keyboard is best. Phones work (drag to walk, on-screen buttons).
 
@@ -27,7 +27,7 @@ Desktop with a keyboard is best. Phones work (drag to walk, on-screen buttons).
 | Could not exist on a transparent chain | README, "Would it break if it were public?" |
 | Smart contract + frontend | `chain/` and `app/` |
 | Clear documentation | README, this file, the [judge page](https://hollowmere-fhe.duckdns.org/?judge), [How to play](https://hollowmere-fhe.duckdns.org/?guide), `design/` |
-| 3-minute video, X post | [the demo on X](https://x.com/harsh1900h/status/2132535377647038489) |
+| 3-minute video | [on YouTube](https://youtu.be/xMibvoRz80Q) · [on X](https://x.com/harsh1900h/status/2132535377647038489) |
 
 ## Pick your path
 
@@ -113,6 +113,7 @@ Each step: what you do, what the contract does, and what to look for.
 | The banished guest's role | stays encrypted | nobody | revealed at game over |
 | Night blade, candles, Wards | encrypted inputs | nobody | only who died, or that the door held |
 | Relics, Lantern | encrypted results | the player who asked | nothing |
+| Séance (earned by a perfect first Dungeon task) | 1 to 3 seats in, encrypted; "none" or "at least one Hollow" out | the asker only | nothing; nobody sees whom you asked |
 | Red letter (recruit) | `ebool` | the one who got it | nothing; only its effect |
 | Your silver | **cSILVER, an ERC-7984 confidential token** (`euint64` balance) | you, with your key | nothing; the shop burns its price under encryption, all or nothing |
 
@@ -164,6 +165,6 @@ The full map with types is in the [README](README.md#fhe-map).
 ## Troubleshooting
 
 - **Sealing seems slow:** Sepolia plus the FHE coprocessor take about a minute. The Steward's tour runs meanwhile.
-- **`/?proof` takes a while:** it reads every block of three deploys from a public RPC, then asks the KMS for each ended game. A live progress bar shows each step. Going back to it in the same visit is instant.
-- **No sound:** music starts muted; the speaker button in the top bar turns it on.
+- **`/?proof` takes a while:** it reads every block of every deploy (four so far) from a public RPC, then asks the KMS for each ended game. A live progress bar shows each step. Going back to it in the same visit is instant.
+- **No sound:** music starts with your first click or key press (browsers block sound before that); the ♪ button turns it off or on.
 - **Mic not working with friends:** allow the microphone when the browser asks, or type instead.

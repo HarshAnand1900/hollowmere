@@ -9,7 +9,7 @@ export function shell(on: Page, body: string) {
   document.querySelector('.verify')?.remove()
   const el = document.createElement('div'); el.className = 'verify'
   const tab = (k: Page, t: string) => `<a href="/?${k}" class="${on === k ? 'on' : ''}">${t}</a>`
-  el.innerHTML = `<header class="vbar"><a class="vlogo" href="/"><img src="/logo.svg" alt="" width="28" height="28"><span><b>HOLLOW<i>MERE</i></b></span></a>
+  el.innerHTML = `<header class="vbar"><a class="vlogo" href="/"><img src="/logo.svg" alt="" width="32" height="32"><span><b>HOLLOW<i>MERE</i></b></span></a>
     <div class="vlinks">${tab('guide', 'HOW TO PLAY')}${tab('judge', 'JUDGE GUIDE')}${tab('proof', 'EVERY GAME')}<a class="btn" href="/">PLAY</a></div></header>
     <main class="vbox">${body}</main>`
   document.body.appendChild(el); document.body.classList.add('pub')

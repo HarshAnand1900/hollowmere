@@ -21,7 +21,7 @@ const R = (c: C, x: number, y: number, w: number, h: number, col: string) => { c
 const box = (c: C, x: number, y: number, w: number, h: number, col: string, edge = '#000') => { R(c, x - 1, y - 1, w + 2, h + 2, edge); R(c, x, y, w, h, col); R(c, x, y, w, 1, '#ffffff30'); R(c, x, y + h - 1, w, 1, '#00000050') }
 const disc = (c: C, x: number, y: number, r: number, col: string) => { c.fillStyle = col; c.beginPath(); c.arc(Math.round(x), Math.round(y), r, 0, 7); c.fill() }
 function txt(c: C, s: string, x: number, y: number, col = '#f2e8d0', size = 8, align: CanvasTextAlign = 'center') {
-  c.font = `700 ${size}px Silkscreen, monospace`; c.textAlign = align
+  c.font = `700 ${size}px "HM Digits", Silkscreen, monospace`; c.textAlign = align
   c.fillStyle = '#000'; c.fillText(s, x + 1, y + 1); c.fillStyle = col; c.fillText(s, x, y)
 }
 const inside = (x: number, y: number, bx: number, by: number, bw: number, bh: number) => x >= bx && y >= by && x < bx + bw && y < by + bh

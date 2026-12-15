@@ -239,7 +239,7 @@ function lobbyHTML() {
     ${r.last ? `<p class="tlast">Last game: ${esc(r.last)}</p>` : ''}
     <div class="ttabs">${tab('play', 'PLAY')}${tab('guest', 'YOUR GUEST')}${tab('set', 'SETTINGS')}</div>
     <div class="tbody">${body}</div>
-    <div class="tlinks"><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="2">THE CHRONICLE</button></div>
+    <div class="tlinks"><button data-act="tgo" data-id="2">THE CHRONICLE</button></div>
   </div>`
 }
 async function resumeGame() {
@@ -2491,33 +2491,33 @@ function titleHTML(panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) 
   const chron = [['DAY 2', 'Lena stood at the Kitchen task a whole bell. The bar did not move.'], ['NIGHT 2', 'Three candles burned on the Turret altar. The Hollow chose Theo.'],
     ['THE SLATE', 'Five chalked Theo. Theo was banished.'], ['THE TRUTH', 'Theo was a Keeper. Lena was Hollow all along.']]
   return `<div class="titlescr">
-    <header class="tbar"><b class="tlogo"><img src="/logo.svg" alt="" width="32" height="32"><span><b>HOLLOW<i>MERE</i></b><small>A SEALED CASTLE · ZAMA FHE</small></span></b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button><a href="/?guide">GUIDE</a><a href="/?proof">PROOF</a><a href="/?judge">JUDGES</a></nav></header>
+    <header class="tbar"><b class="tlogo"><img src="/logo.svg" alt="" width="40" height="40"><span><b>HOLLOW<i>MERE</i></b><small>A SEALED CASTLE · ZAMA FHE</small></span></b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button><a href="/?guide">HOW TO PLAY</a><a href="/?proof">PROOF</a><a href="/?judge">JUDGES</a></nav></header>
     <p class="phonenote">Best on a computer. On a phone: drag to walk, tap to act, tap a room on the map to go there.</p>
     <section class="thero">
       <div class="tmenu">${panel === 'setup' ? setupHTML() : panel === 'mode' ? modeHTML() : panel === 'guest' ? guestHTML() : panel === 'room' ? roomHTML() : panel === 'lobby' && known() ? lobbyHTML() : hero}</div>
       ${tableHTML()}
       <div class="tidle"><span>${ico('bell', 32)}</span><p>Someone has been awake.</p></div>
     </section>
-    <section class="tsec" id="t-0"><p class="kicker">— HOW A DAY GOES</p><h2>Work. Watch. Decide.</h2>
+    <section class="tsec" id="t-0"><i class="embers" aria-hidden="true"></i><p class="kicker">— HOW A DAY GOES</p><h2>Work. Watch. Decide.</h2>
       <div class="tcards">${card('01', 'WORK', 'Every guest gets a task list. Keepers’ tasks fill the castle’s bar, and a full bar wins it for them. The Hollow only pretend.', 'chest')}
         ${card('02', 'WATCH', 'Four floors, three bells. Ledgers count who stood where. Red candles go missing. Someone lingers too long at a station.', 'candle')}
         ${card('03', 'DECIDE', 'At the round table, accuse and chalk a slate. Banish the Hollow before they match the Keepers in number.', 'bell')}</div></section>
-    <section class="tsec" id="t-3"><p class="kicker">— SEE IT PLAY</p><h2>A castle, a table, a night.</h2>
+    <section class="tsec" id="t-3"><i class="embers" aria-hidden="true"></i><p class="kicker">— SEE IT PLAY</p><h2>A castle, a table, a night.</h2>
       <div class="tvid"><video src="/media/gameplay.mp4" poster="/media/poster.jpg" autoplay muted loop playsinline preload="metadata" onerror="this.parentElement.hidden=true"></video></div>
 </section>
-    <section class="tsec" id="t-4"><p class="kicker">— HOW TO PLAY</p><h2>One day in Hollowmere.</h2>
+    <section class="tsec" id="t-4"><i class="embers" aria-hidden="true"></i><p class="kicker">— HOW TO PLAY</p><h2>One day in Hollowmere.</h2>
       <ol class="tsteps">${STEPS.map(([t, d, i], n) => `<li style="--i:${n}"><em>${n + 1}</em><i>${ico(i, 32)}</i><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol>
       <div class="twin"><div class="k">${ico('chest', 32)}<p><b class="gold">KEEPERS WIN</b><span>when the castle’s task bar is full, or every Hollow is banished.</span></p></div><div class="h">${ico('dagger', 32)}<p><b class="red">HOLLOW WIN</b><span>when they match the Keepers in number.</span></p></div></div></section>
-    <section class="tsec" id="t-5"><p class="kicker">— CONTROLS</p><h2>Every key, shown in play.</h2>
+    <section class="tsec" id="t-5"><i class="embers" aria-hidden="true"></i><p class="kicker">— CONTROLS</p><h2>Every key, shown in play.</h2>
       ${CLIPS.map(([group, list], gi) => `<h3 class="tcgroup${gi === 4 ? ' red' : ''}"><span>${group}</span></h3><div class="tclips">${list.map(([f, k, t, d], i) => `<figure class="tclip${gi === 4 ? ' red' : ''}" style="--i:${i}"><div class="tcv"><video data-src="/media/clips/${f}.mp4" poster="/media/clips/${f}.jpg" muted loop playsinline preload="none"></video><span class="tck">${k.split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join('<i>/</i>')}</span></div>
         <figcaption><b>${esc(t)}</b><small>${esc(d)}</small></figcaption></figure>`).join('')}</div>`).join('')}
       <p class="kicker" style="margin-top:28px">— SILVER AND THE SHOP</p>
       <div class="titems">${ITEMS.map(([n, c, who, d, i]) => `<article>${ico(i, 32)}<b>${n}</b><em class="${who === 'HOLLOW' ? 'red' : 'gold'}">${who} · ${c} SILVER</em><span>${d}</span></article>`).join('')}</div>
       <p class="tnote">Silver is shared and first-come: purses and stray coins lie around the castle. Gold is only the castle’s task bar.</p></section>
-    <section class="tsec" id="t-1"><p class="kicker">— THE SEALED TRUTH</p><h2>Nothing is shown until it has to be.</h2>
+    <section class="tsec" id="t-1"><i class="embers" aria-hidden="true"></i><p class="kicker">— THE SEALED TRUTH</p><h2>Nothing is shown until it has to be.</h2>
       <div class="tcards">${locked('YOUR LETTER', 'Keeper or Hollow. Dealt by the contract, so nobody picks.')}${locked('YOUR SLATE', 'Counted while still encrypted. Only the banished name comes out.')}${locked('THE NIGHT', 'The Hollow’s choice, their candles and any Ward stay encrypted. Only who died comes out.')}</div>
       <p class="tnote">Every role, slate and night move is encrypted with <b class="gold">Zama FHE</b> before it leaves your tab. The Hollowmere contract counts and decides without ever seeing them. No wallet to install: one is made and funded in this tab.${info?.hollowmere ? ` <span class="muted">Contract on ${esc(String(info.network ?? 'Sepolia'))}: ${explorer() ? `<a class="gold" href="${explorer()}/address/${esc(info.hollowmere)}" target="_blank" rel="noopener"><code>${esc(info.hollowmere.slice(0, 10))}…${esc(info.hollowmere.slice(-6))}</code> ↗</a>` : `<code>${esc(info.hollowmere.slice(0, 10))}…${esc(info.hollowmere.slice(-6))}</code>`}</span>` : ''}</p></section>
-    <section class="tsec" id="t-2"><p class="kicker">— THE CHRONICLE</p><h2>When it ends, every seal breaks.</h2>
+    <section class="tsec" id="t-2"><i class="embers" aria-hidden="true"></i><p class="kicker">— THE CHRONICLE</p><h2>When it ends, every seal breaks.</h2>
       <ol class="tchron">${chron.map(([d, t], i) => `<li style="--i:${i}" class="${i === 3 ? 'truth' : ''}"><b>${d}</b><span>${t}</span></li>`).join('')}</ol>
       <div class="tcta center"><button class="twaxbtn" data-act="play"><span class="wseal">${ico('seal', 24)}</span>ENTER THE CASTLE</button></div>
       <p class="muted small center">Empty seats are filled by bot guests, so you can always start alone.</p>

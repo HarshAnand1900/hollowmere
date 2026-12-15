@@ -137,7 +137,7 @@ export function castle(cv: HTMLCanvasElement, door: () => number, anchors: (a: A
       if (i % 3 === 0) for (let k = x0 + (i % 6 ? 2 : 5); k < x0 + w0; k += 6) P(sc, k, y, 1, 1, '#0c0a10')
       P(sc, x0, y, 3, 1, '#4a3d5c')
     }
-    P(sc, KX + 26, RT + 1, KW - 52, 1, '#5a4d70') // ridge
+    P(sc, KX + 26, RT + 1, KW - 52, 1, '#c9a35a'); for (let x = KX + 28; x < KX + KW - 26; x += 8) P(sc, x, RT - 1, 1, 2, '#e0a83a') // a gilded ridge with cresting
     for (let i = 0; i < 4; i++) {
       const x = KX + 18 + i * 28, y = G - 92
       wall(x, y, 13, 16, 90 + i, 1); for (let j = 0; j < 7; j++) P(sc, x - 2 + j, y - 1 - j, 17 - j * 2, 1, j === 0 ? '#4a3d5c' : '#241d2f')
@@ -145,6 +145,7 @@ export function castle(cv: HTMLCanvasElement, door: () => number, anchors: (a: A
     }
     wall(KX, G - 66, KW, 66, 3)
     crenels(KX, G - 66, KW)
+    P(sc, KX, G - 61, KW, 1, '#c9a35a'); P(sc, KX, G - 35, KW, 1, '#8a6a32') // gold string-courses: the house is rich
     P(sc, KX, G - 33, KW, 2, '#5c5572'); P(sc, KX, G - 33, KW, 1, '#7a7294') // string course
     for (const bx of [KX - 3, KX + KW - 1]) { P(sc, bx, G - 66, 4, 66, '#3e384c'); P(sc, bx, G - 66, 1, 66, '#6e6684') }
     for (const [gx, dir] of [[KX - 4, -1], [KX + KW + 3, 1]] as const) { // gargoyles crouched at the keep's corners
@@ -162,8 +163,15 @@ export function castle(cv: HTMLCanvasElement, door: () => number, anchors: (a: A
     P(sc, cx - 16, G - 32, 32, 32, '#2e2838')
     for (let y = 0; y < 30; y++) { const hw = y < 8 ? Math.round(Math.sqrt(64 - (8 - y) ** 2)) + 6 : 14; P(sc, cx - hw, G - 30 + y, hw * 2, 1, '#120e18') }
     for (let i = 0; i < 9; i++) { const an = Math.PI + (i / 8) * Math.PI, vx = cx + Math.cos(an) * 15, vy = G - 22 + Math.sin(an) * 9; P(sc, vx - 1, vy - 1, 3, 3, i % 2 ? '#6e6684' : '#5c5572') } // voussoirs
-    P(sc, cx - 1, G - 33, 3, 3, '#c98a2a') // keystone
-    P(sc, cx - 22, G - 20, 3, 4, '#3a3442'); P(sc, cx + 19, G - 20, 3, 4, '#3a3442') // torch brackets
+    // the royal portal: a gilded inner moulding, fluted pilasters with gold capitals, a crowned crest, banners of the house
+    for (let i = 0; i <= 24; i++) { const an = Math.PI + (i / 24) * Math.PI; P(sc, cx + Math.cos(an) * 13.5 - 0.5, G - 22 + Math.sin(an) * 8, 1, 1, i % 6 ? '#e0a83a' : '#ffe08a') }
+    for (const px of [cx - 21, cx + 18]) { P(sc, px, G - 30, 3, 30, '#6e6684'); P(sc, px + 1, G - 30, 1, 30, '#4a4458'); P(sc, px - 1, G - 32, 5, 2, '#e0a83a'); P(sc, px - 1, G - 32, 5, 1, '#ffe08a'); P(sc, px - 1, G - 2, 5, 2, '#c98a2a') }
+    P(sc, cx - 2, G - 34, 5, 4, '#e0a83a'); P(sc, cx - 2, G - 34, 5, 1, '#ffe08a'); P(sc, cx, G - 33, 1, 2, '#a3192e') // keystone, a ruby set in gold
+    P(sc, cx - 4, G - 44, 9, 10, '#e0a83a'); P(sc, cx - 3, G - 43, 7, 8, '#8e1426'); P(sc, cx - 2, G - 36, 5, 1, '#8e1426'); P(sc, cx - 1, G - 35, 3, 1, '#8e1426') // the crest: a crimson shield in gold
+    P(sc, cx - 1, G - 41, 3, 3, '#f2c14e'); P(sc, cx, G - 40, 1, 2, '#3a0a12') // its keyhole
+    P(sc, cx - 3, G - 47, 7, 2, '#f2c14e'); for (const k of [-3, 0, 3]) P(sc, cx + k, G - 49, 1, 2, '#ffe08a') // the crown over it
+    for (const bx of [cx - 31, cx + 26]) { P(sc, bx - 1, G - 31, 7, 1, '#e0a83a'); for (let y = 0; y < 24; y++) P(sc, bx, G - 30 + y, 5 - (y > 20 ? (y - 20) : 0), 1, y % 6 === 0 ? '#6a0e1c' : '#9a1a2e'); P(sc, bx + 1, G - 24, 3, 2, '#f2c14e'); P(sc, bx + 2, G - 26, 1, 1, '#ffe08a'); P(sc, bx, G - 8, 1, 2, '#e0a83a'); P(sc, bx + 4, G - 8, 1, 2, '#e0a83a') }
+    for (const lx of [cx - 23, cx + 20]) { P(sc, lx, G - 22, 3, 1, '#e0a83a'); P(sc, lx, G - 17, 3, 1, '#e0a83a'); P(sc, lx + 1, G - 24, 1, 2, '#c98a2a') } // gold lanterns round the torches
     // right: the bell-and-clock tower with the Turret on top
     const TX = cx + 72, TW = 30
     wall(TX - 6, G - 40, 8, 40, 31, 1)
@@ -239,7 +247,9 @@ export function castle(cv: HTMLCanvasElement, door: () => number, anchors: (a: A
     }
     fc.putImageData(timg, 0, 0)
     // steps up to the door, the low parapets with lantern posts, the braziers
-    for (let i = 0; i < 3; i++) { P(fc, cx - 20 - i * 3, G + i * 2, 40 + i * 6, 2, i % 2 ? '#4a4458' : '#5c5572'); P(fc, cx - 20 - i * 3, G + i * 2, 40 + i * 6, 1, '#7a7294') }
+    for (let i = 0; i < 3; i++) { P(fc, cx - 20 - i * 3, G + i * 2, 40 + i * 6, 2, i % 2 ? '#4a4458' : '#5c5572'); P(fc, cx - 20 - i * 3, G + i * 2, 40 + i * 6, 1, '#c9a35a') }
+    // a crimson carpet with gold borders, from the door down to the round table
+    for (let y = G; y < table.y; y++) { const t = (y - G) / Math.max(1, table.y - G), hw = Math.round(6 + t * 7); P(fc, cx - hw, y, hw * 2, 1, y % 4 ? '#8e1426' : '#7a1020'); P(fc, cx - hw, y, 1, 1, '#e0a83a'); P(fc, cx + hw - 1, y, 1, 1, '#e0a83a'); if ((y - G) % 9 === 4) P(fc, cx - 1, y, 2, 1, '#c98a2a') }
     for (const side of [-1, 1]) {
       for (let y = G; y < H; y++) {
         const t = (y - G) / (H - G), half = hb + (hf - hb) * t, x = Math.round(cx + side * half) - (side > 0 ? 4 : 0), ph = 5 + Math.round(t * 4)
@@ -385,12 +395,17 @@ export function castle(cv: HTMLCanvasElement, door: () => number, anchors: (a: A
     const lw = Math.round(13 * (1 - open))
     P(c, cx - 13, G - 28, 26, 28, open > 0 ? '#ffcf7a' : '#2a1a0e')
     if (open > 0) { P(c, cx - 13, G - 28, 26, 4, '#ffe9b0'); P(c, cx - 3, G - 18, 6, 18, '#e0a050') }
-    P(c, cx - 13, G - 22, lw, 22, '#5a3418'); P(c, cx + 13 - lw, G - 22, lw, 22, '#5a3418')
-    for (let y = 0; y < 6; y++) { const hw = Math.min(13, Math.round(Math.sqrt(36 - (6 - y) ** 2)) + 7), l2 = Math.round(hw * (1 - open)); P(c, cx - hw, G - 28 + y, l2, 1, '#5a3418'); P(c, cx + hw - l2, G - 28 + y, l2, 1, '#5a3418') }
+    // the royal doors: crimson-lacquered oak, gilded straps and studs, gold ring knockers, light leaking at the seam
+    const LEAF = '#6a1a1c', PLANK = '#4a1012', GOLD = '#e0a83a'
+    P(c, cx - 13, G - 22, lw, 22, LEAF); P(c, cx + 13 - lw, G - 22, lw, 22, LEAF)
+    for (let y = 0; y < 6; y++) { const hw = Math.min(13, Math.round(Math.sqrt(36 - (6 - y) ** 2)) + 7), l2 = Math.round(hw * (1 - open)); P(c, cx - hw, G - 28 + y, l2, 1, LEAF); P(c, cx + hw - l2, G - 28 + y, l2, 1, LEAF) }
     if (lw > 2) {
-      for (let x = 3; x < lw; x += 4) { P(c, cx - 13 + x, G - 22, 1, 22, '#3a200c'); P(c, cx + 12 - x, G - 22, 1, 22, '#3a200c') }
-      for (const y of [G - 16, G - 6]) { P(c, cx - 13, y, lw, 1, '#2a1a10'); P(c, cx + 13 - lw, y, lw, 1, '#2a1a10') }
-      P(c, cx - 3, G - 12, 2, 2, '#c98a2a'); P(c, cx + 1, G - 12, 2, 2, '#c98a2a')
+      for (let x = 3; x < lw; x += 3) { P(c, cx - 13 + x, G - 22, 1, 22, PLANK); P(c, cx + 12 - x, G - 22, 1, 22, PLANK) }
+      for (const y of [G - 19, G - 12, G - 5]) { P(c, cx - 13, y, lw, 2, GOLD); P(c, cx + 13 - lw, y, lw, 2, GOLD); P(c, cx - 13, y, lw, 1, '#ffe08a'); P(c, cx + 13 - lw, y, lw, 1, '#ffe08a')
+        for (let x = 2; x < lw - 1; x += 3) { P(c, cx - 13 + x, y + 3, 1, 1, '#c98a2a'); P(c, cx + 12 - x, y + 3, 1, 1, '#c98a2a') } }
+      P(c, cx - 13 + lw - 1, G - 26, 1, 26, GOLD); P(c, cx + 13 - lw, G - 26, 1, 26, GOLD) // gilded meeting edges
+      for (const kx of [cx - 5, cx + 2]) { P(c, kx, G - 10, 3, 3, '#ffd25e'); P(c, kx + 1, G - 9, 1, 1, PLANK); P(c, kx + 1, G - 11, 1, 1, '#c98a2a') } // ring knockers
+      if (open === 0) { c.globalAlpha = 0.5 + 0.3 * Math.sin(s * 2); P(c, cx, G - 26, 1, 26, '#ffcf7a'); c.globalAlpha = 1 }
     }
     flame(c, cx - 21, G - 20, s, 0); flame(c, cx + 20, G - 20, s + 1, 0)
     // the Turret's altar window bleeding red, the bell swinging, the clock keeping real time

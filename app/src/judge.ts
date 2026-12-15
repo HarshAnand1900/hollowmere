@@ -39,12 +39,12 @@ export function showJudge() {
       <h1>Hollowmere in ten minutes.</h1>
       <p class="vlead">A castle social-deduction game where every secret lives on chain under <b class="gold">Zama FHE</b>: the deal, every vote and every night move.
         The contract decides who is banished and who dies <b>without ever seeing a role or a vote</b>, and every decision comes with a KMS proof anyone can check.</p>
-      <div class="vcta"><a class="btn" href="/">PLAY A SEALED GAME</a><a class="vghost" href="/?guide">HOW TO PLAY</a><a class="vghost" href="/?proof">CHECK EVERY GAME ↗</a><a class="vghost" href="${REPO}" target="_blank" rel="noopener">SOURCE ↗</a></div>
+      <div class="vcta"><a class="btn" href="/">PLAY A SEALED GAME</a><a class="vghost" href="/?guide">HOW TO PLAY</a><a class="vghost" href="/?proof">CHECK EVERY GAME ↗</a><a class="vghost" href="https://youtu.be/xMibvoRz80Q" target="_blank" rel="noopener">DEMO VIDEO ↗</a><a class="vghost" href="${REPO}" target="_blank" rel="noopener">SOURCE ↗</a></div>
       <p class="sub">No wallet, no faucet: the tab makes one and funds it. Bots fill empty seats, so one judge can play alone. Desktop with a keyboard is best.</p></section>
 
     <section><h2 class="vh">${ico('clock', 16)} SHORT ON TIME?</h2>
       <div class="vfast">
-        <div><b>3 MIN</b><span>Watch the gameplay film on the landing page, then open <a href="/?proof">Every game</a>: each game on the contract, re-checked live in your browser.</span></div>
+        <div><b>3 MIN</b><span>Watch the <a href="https://youtu.be/xMibvoRz80Q" target="_blank" rel="noopener">demo video</a>, then open <a href="/?proof">Every game</a>: each game on the contract, re-checked live in your browser.</span></div>
         <div><b>10 MIN</b><span>Play one day: letter, a task, the table, a verdict with its proof link. Then quit and open the game’s verify page.</span></div>
         <div><b>25 MIN</b><span>Play a whole game to the Chronicle, where every seal breaks, then verify it from Sepolia.</span></div></div></section>
 

@@ -32,7 +32,7 @@ let src: AudioBufferSourceNode | null = null, loop: Promise<AudioBuffer | null> 
 let vol = (() => { try { return Number(localStorage.getItem(KEY + '.vol') ?? 1) } catch { return 1 } })()
 export const musicVolume = () => vol
 export function setMusicVolume(v: number) { vol = v; try { localStorage.setItem(KEY + '.vol', String(v)) } catch { /* private mode */ } if (bus && ctx) bus.gain.setTargetAtTime(0.22 * vol, ctx.currentTime, 0.1) }
-let muted = (() => { try { return localStorage.getItem(KEY) !== 'on' } catch { return true } })() // off until the player turns it on: play-tests asked for silence by default
+let muted = (() => { try { return localStorage.getItem(KEY) === 'off' } catch { return false } })() // on by default (starts at the first click or key, as browsers require); off only once the player turns it off
 let started = false
 
 export async function render(sr: number): Promise<AudioBuffer | null> {

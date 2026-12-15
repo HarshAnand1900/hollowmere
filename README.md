@@ -5,7 +5,7 @@
 
 A walkable pixel-art castle. 7 to 12 guests, a few of them secretly Hollow. Roles, votes, night kills and found relics are encrypted on chain with [Zama's FHEVM](https://docs.zama.ai/protocol), live on Sepolia. The contract deals, counts and judges **under encryption**, and publishes only each verdict, with a KMS proof it checks on chain.
 
-**[▶ Play free, no wallet](https://hollowmere-fhe.duckdns.org)** · **[🎬 3-minute demo](https://x.com/harsh1900h/status/2132535377647038489)** · **[🧭 Judge guide](https://hollowmere-fhe.duckdns.org/?judge)** · **[✓ Every game, proven](https://hollowmere-fhe.duckdns.org/?proof)** · **[Contract on Sepolia](https://sepolia.etherscan.io/address/0xd148b5f967FA9A15726dbf541d2dfcC3267028E2#code)**
+**[▶ Play free, no wallet](https://hollowmere-fhe.duckdns.org)** · **[🎬 Demo on YouTube](https://youtu.be/xMibvoRz80Q)** · **[𝕏 Demo on X](https://x.com/harsh1900h/status/2132535377647038489)** · **[🧭 Judge guide](https://hollowmere-fhe.duckdns.org/?judge)** · **[✓ Every game, proven](https://hollowmere-fhe.duckdns.org/?proof)** · **[Contract on Sepolia](https://sepolia.etherscan.io/address/0xd148b5f967FA9A15726dbf541d2dfcC3267028E2#code)**
 
 Built for the Zama Developer Program, Season 5: Confidential Gaming.
 
@@ -51,11 +51,11 @@ In sealed games silver is **cSILVER**, an ERC-7984 confidential token in your ow
 |---|---|---|
 | Every game on the contract matches its proofs | [all games, one page](https://hollowmere-fhe.duckdns.org/?proof): each verdict's KMS proof, each ended game replayed against its decrypted roles | `cd app && node --experimental-strip-types tools/verify.ts all` |
 | The deal is fair | 5,000 encrypted deals on the FHE mock: every one has exactly 2 Hollow, and each of 9 seats came up Hollow 1,058–1,145 times against 1,111 expected (chi-square 4.64 on 8 df; a fair deal fails only above 26.1) | `cd chain && DEALS=5000 npx hardhat test test/FairDeal.ts` |
-| Neither side is favoured, and the Hollow bite | 10,008 simulated games, 7 to 15 guests: Keepers win 49.1%, the Hollow 50.9%; every table size between 44.2% and 54.1%. The ritual kills on night one in 52–87% of games, depending on table size | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
-| No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 32–39% vs 47.9%, Hollow 7–24% vs 51.1%) | same report |
+| Neither side is favoured, and the Hollow bite | 10,008 simulated games, 7 to 15 guests: Keepers win 49.0%, the Hollow 51.0%; every table size between 44.2% and 53.1% for the Keepers. The ritual kills on night one in 52–87% of games, depending on table size | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
+| No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 34–40% vs 48.8%, Hollow 6–22% vs 50.5%) | same report |
 | Tests | 41 contract tests (mock FHEVM, HCU budgets, fair deal, the cSILVER token), 47 engine tests, 4 end to end; CI runs them on every push | see Tests below |
 
-![The proof page: 66 games, 70 verdicts proven, 0 mismatches](app/public/media/shots/proof.jpg)
+![The proof page: every game re-checked, 0 mismatches](app/public/media/shots/proof.jpg)
 
 **The proof page** ([/?proof](https://hollowmere-fhe.duckdns.org/?proof), no wallet) reads every game on every Hollowmere contract straight from Sepolia: each verdict's proof transaction, then Zama's KMS public decryption of the roles, then checks each banishment and the winner against them. A single game: [`?verify=37`](https://hollowmere-fhe.duckdns.org/?verify=37&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) or [`?verify=45`](https://hollowmere-fhe.duckdns.org/?verify=45&c=0xA08FaC99927dCB21c34b27905d24A02d48B15128) (both on the first contract); every Chronicle links its own.
 
@@ -147,11 +147,12 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 - **The Ward and Lantern relics act on chain.** The Vote Seal and Silver are drawn privately on chain, but the game applies their effects.
 - **Friends games still wait at night** while the chain weighs it: the host's tab can't know a friend's encrypted night move (a Hollow friend's mark, a red-letter answer) in advance, so only solo nights are instant.
 - **Instant nights need to know which bots hold a Ward.** The server runs the bots' wallets, reads that at dawn and tells the castle. The contract still decides the night, and the castle's result is checked against it.
-- **A full task bar ends the game in the castle, not on chain.** Task scores come from the browser, so the contract can't verify the bar. Its winner covers banishment and parity. The bar is the Keepers' second road where the Hollow are strongest: in the 10,000-game balance run it ended about 0–17% of games at 8, 9 and 12 guests, but about a quarter at 11 and 35–50% at 7 and 10, where tables with candle needs low enough for most nights to kill would otherwise tip to the Hollow (`design/balance.md`, D55).
+- **A full task bar ends the game in the castle, not on chain.** Task scores come from the browser, so the contract can't verify the bar. Its winner covers banishment and parity. The bar is the Keepers' second road where the Hollow are strongest: in the 10,000-game balance run it ended 0–20% of games at 8, 9 and 12 guests, 27% at 11, and 39–47% at 7 and 10, where tables with candle needs low enough for most nights to kill would otherwise tip to the Hollow (`design/balance.md`, D55).
 - **A room task's score is public** (it sets public relic odds; the result is private). A Hollow who fakes a task sends a perfect or a passing score at random, as a Keeper's falls, so the score doesn't single out the Hollow.
 - **The silver you collect is reported by the browser**, like a task score. On chain it is capped at 250 a day (the busiest simulated day earns 60), which stops absurd claims, not a determined cheat: 250 already buys a side's whole kit, and the wallet balance carries across games. The chain still enforces stock, one item each, the Hollow-only weapons, and that every item is paid for.
+- **A sealed table's bots take orders only from the tab that opened it.** Game ids are public, so the server gives that tab a secret when the table is made and refuses bot moves without it. A friend's copy of the game carries no hints about the Hollow: no other seat's items, ballots, suspicions or marks.
 - Voice is browser-to-browser audio with a public STUN server only; two players behind strict networks may not hear each other.
 
-More: `design/contract-design.md`, `design/zama-integration.md`, `design/decision-log.md` (every design call, D1–D56), `design/balance.md`.
+More: `design/contract-design.md`, `design/zama-integration.md`, `design/decision-log.md` (every design call, D1–D60), `design/balance.md`.
 
 Optional AI voices for the bots: put your own `GEMINI_API_KEY` in `app/.env.local`. The key stays on the server.
