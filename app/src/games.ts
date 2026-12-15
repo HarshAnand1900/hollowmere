@@ -22,7 +22,10 @@ const box = (c: C, x: number, y: number, w: number, h: number, col: string, edge
 const disc = (c: C, x: number, y: number, r: number, col: string) => { c.fillStyle = col; c.beginPath(); c.arc(Math.round(x), Math.round(y), r, 0, 7); c.fill() }
 function txt(c: C, s: string, x: number, y: number, col = '#f2e8d0', size = 8, align: CanvasTextAlign = 'center') {
   c.font = `700 ${size}px "HM Digits", Silkscreen, monospace`; c.textAlign = align
-  c.fillStyle = '#000'; c.fillText(s, x + 1, y + 1); c.fillStyle = col; c.fillText(s, x, y)
+  // play-test: dark ink on a light card (the clock's numbers, the Steward's card) blurred into its black shadow. Only light text gets one
+  const v = /^#[0-9a-f]{6}$/i.test(col) ? parseInt(col.slice(1), 16) : 0xffffff, lum = (0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) / 255
+  if (lum > 0.5) { c.fillStyle = '#000'; c.fillText(s, x + 1, y + 1) }
+  c.fillStyle = col; c.fillText(s, x, y)
 }
 const inside = (x: number, y: number, bx: number, by: number, bw: number, bh: number) => x >= bx && y >= by && x < bx + bw && y < by + bh
 function timer(c: C, left: number, total: number) {
@@ -633,7 +636,7 @@ function tombLid(): Game {
       const lx = 26 + lid * 150 + (rnd() - 0.5) * jolt
       box(c, lx, 54, 188, 48, '#7a7f7c'); R(c, lx + 80, 64, 28, 4, '#8a8f8c'); R(c, lx + 92, 58, 4, 28, '#8a8f8c')
       R(c, 0, 146, lid * GW, 4, GOLD)
-      if (lid >= 1) g.score = slips <= 3 ? 3 : 2
+      if (lid >= 0.99) g.score = slips <= 3 ? 3 : 2 // play-test: the slip above runs first, so a full lid read 0.9997 and never won
       else if (left <= 0) g.score = lid > 0.6 ? 1 : 0
     },
     down(x) { shove(x < GW / 2 ? 'l' : 'r') },
@@ -892,7 +895,7 @@ function stoppedClock(): Game {
       box(c, 160, 30, 72, 60, '#fff4d8'); txt(c, `CARD ${round + 1}/3`, 196, 42, '#8a6a3a', 6)
       const hidden = round === 2 && t > PEEK && stage !== 'done'
       if (hidden) txt(c, '? ? ?', 196, 66, '#8a6a3a', 10)
-      else if (round === 1) { const [a, b] = words(h, m); txt(c, a, 196, 60, INK, a.length > 9 ? 5 : 6); txt(c, b, 196, 72, INK, 7) }
+      else if (round === 1) { const [a, b] = words(h, m); txt(c, a, 196, 60, INK, a.length > 9 ? 6 : 7); txt(c, b, 196, 74, INK, 8) }
       else txt(c, `${h}:${String(m).padStart(2, '0')}`, 196, 70, INK, 12)
       txt(c, stage === 'hour' ? 'TAP THE HOUR' : stage === 'min' ? 'NOW THE MINUTES' : verdict > 0 ? 'RIGHT ON TIME!' : 'WRONG TIME', 196, 112, stage === 'done' ? (verdict > 0 ? GREEN : RED) : GOLD, 6)
       if (stage === 'done' && verdict < 0) txt(c, `IT WAS ${h}:${String(m).padStart(2, '0')}`, 196, 124, '#9a8c7a', 6)

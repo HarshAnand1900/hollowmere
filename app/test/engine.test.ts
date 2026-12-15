@@ -544,6 +544,10 @@ test('the verify page catches verdicts that disagree with the decrypted roles', 
   const late = [...v, { kind: 'night' as const, day: 2, seat: 1, extra: false, tx: '' }] // both Hollow were gone, yet a night ran
   assert.ok(checkRoles(roles, 2, late, 'keepers').some(c => c.ok === false), 'a game that should have ended is caught')
   assert.ok(checkRoles(roles, 3, [], 'hollow').some(c => c.ok === false), 'a wrong Hollow count is caught')
+  // game #12: seats 4 and 6 dealt Hollow, seat 7 turned by the red letter mid-game; the Hollow won honestly on day 3
+  const r12 = [false, false, false, true, false, true, true], d = (day: number, seat: number) => ({ kind: 'day' as const, day, seat, extra: false, tx: '' }), nt = (day: number, seat: number) => ({ kind: 'night' as const, day, seat, extra: false, tx: '' })
+  const v12 = [d(1, 0), nt(1, 255), d(2, 5), nt(2, 2), d(3, 1)]
+  assert.ok(checkRoles(r12, 2, v12, 'hollow').every(c => c.ok), 'a red-letter recruit is not read as Hollow from the deal')
 })
 
 test('a Keeper bot’s alibi is always true, so a caught lie is proof (play-tests banished a Keeper over a muddled bell)', () => {

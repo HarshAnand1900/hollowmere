@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test test/engine.test.ts test/world.test.ts",
+    "test": "node --test test/engine.test.ts test/world.test.ts test/relay.test.ts",
     "chain": "cd ../chain && npm run chain",
     "test:chain": "node --test --test-concurrency=1 test/chain.integration.test.ts test/sealed.integration.test.ts"
   },

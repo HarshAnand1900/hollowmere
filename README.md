@@ -1,6 +1,6 @@
 # Hollowmere
 
-[![CI](https://github.com/HarshAnand1900/hollowmere/actions/workflows/ci.yml/badge.svg)](https://github.com/HarshAnand1900/hollowmere/actions/workflows/ci.yml) ![Contract tests: 43](https://img.shields.io/badge/contract%20tests-43-2ea44f) ![App tests: 53](https://img.shields.io/badge/app%20tests-53-2ea44f) ![Sepolia](https://img.shields.io/badge/live-Sepolia-6f42c1) ![ERC-7984](https://img.shields.io/badge/token-ERC--7984-c9a35a)
+[![CI](https://github.com/HarshAnand1900/hollowmere/actions/workflows/ci.yml/badge.svg)](https://github.com/HarshAnand1900/hollowmere/actions/workflows/ci.yml) ![Contract tests: 43](https://img.shields.io/badge/contract%20tests-43-2ea44f) ![App tests: 55](https://img.shields.io/badge/app%20tests-55-2ea44f) ![Sepolia](https://img.shields.io/badge/live-Sepolia-6f42c1) ![ERC-7984](https://img.shields.io/badge/token-ERC--7984-c9a35a)
 
 **On a normal blockchain, a traitor game is over in one second: anyone can look up who the traitor is.**<br>
 **Hollowmere is a social-deduction game where the blockchain referees everything without ever seeing the secrets.**
@@ -128,7 +128,7 @@ In sealed games silver is **cSILVER**, an ERC-7984 confidential token in your ow
 | The deal is fair | 5,000 encrypted deals on the FHE mock: every one has exactly 2 Hollow, and each of 9 seats came up Hollow 1,058–1,145 times against 1,111 expected (chi-square 4.64 on 8 df; a fair deal fails only above 26.1) | `cd chain && DEALS=5000 npx hardhat test test/FairDeal.ts` |
 | Neither side is favoured, and the Hollow bite | 10,008 simulated games, 7 to 15 guests (the deployed contract seats 7 to 12; the simulator also stress-tests larger tables): Keepers win 49.0%, the Hollow 51.0%; every table size between 44.2% and 53.1% for the Keepers. The ritual kills on night one in 52–87% of games, depending on table size | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
 | No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 34–40% vs 48.8%, Hollow 6–22% vs 50.5%) | same report |
-| Tests | 43 contract tests (mock FHEVM, HCU budgets, fair deal, the cSILVER token, randomized slates and shopping checked against a plain count), 48 engine and world tests, 5 end to end; CI runs them on every push | see Tests below |
+| Tests | 43 contract tests (mock FHEVM, HCU budgets, fair deal, the cSILVER token, randomized slates and shopping checked against a plain count), 48 engine and world tests, 2 relay tests, 5 end to end; CI runs them on every push | see Tests below |
 
 ![The proof page: every game re-checked, 0 mismatches](app/public/media/shots/proof.jpg)
 
@@ -218,6 +218,7 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 |---|---|---|
 | Contract on the mock FHEVM, including HCU budgets, a fair-deal check, the cSILVER token, and randomized days, nights and shopping checked against a plain count | 43 | `cd chain && npx hardhat test` |
 | Game engine and castle world, including table balance and a friend leaving mid-night | 48 | `cd app && npm test` |
+| Room relay: a per-address stream cap, keyed ids, a friend's action reaching only the host | 2 | `cd app && npm test` |
 | End to end against a running chain, including the stand-in rule for a friend who left | 5 | `cd app && npm run test:chain` (needs `npm run chain` and `npm run dev`) |
 
 More: `design/contract-design.md`, `design/zama-integration.md`, `design/decision-log.md` (every design call, D1–D64), `design/balance.md`.

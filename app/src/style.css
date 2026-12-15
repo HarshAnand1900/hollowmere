@@ -78,7 +78,7 @@ p { margin: .35em 0; }
 .use { position: absolute; left: 0; right: 0; bottom: 18px; width: max-content; max-width: calc(100% - 32px); margin: 0 auto; z-index: 4; animation: pop .2s steps(3); }
 .use[hidden] { display: none; }
 
-.toast { position: absolute; top: calc(var(--hudH, 56px) + 52px); left: 50%; transform: translate(-50%, -12px); max-width: calc(100% - 32px); background: var(--panel); box-shadow: 0 0 0 2px #000, inset 0 0 0 2px var(--gold-d); padding: 9px 14px; font-size: .9rem; z-index: 9; opacity: 0; pointer-events: none; transition: opacity .2s steps(3), transform .2s steps(3); }
+.toast { position: absolute; top: calc(var(--hudH, 56px) + 60px); /* below the castle's bar */ left: 50%; transform: translate(-50%, -12px); max-width: calc(100% - 32px); background: var(--panel); box-shadow: 0 0 0 2px #000, inset 0 0 0 2px var(--gold-d); padding: 9px 14px; font-size: .9rem; z-index: 9; opacity: 0; pointer-events: none; transition: opacity .2s steps(3), transform .2s steps(3); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------------------------------------------------------------- drawer & map */
@@ -906,6 +906,7 @@ button.vcard:hover { box-shadow: 0 0 0 2px #000, inset 0 0 0 2px var(--gold); }
 .soundbtn.off { color: var(--muted); } .soundbtn.off i { animation: none; text-decoration: line-through; }
 @keyframes bob { 50% { transform: translateY(-2px); } }
 body:has(.hud .stats:not(:empty)) .soundbtn { bottom: auto; top: 12px; right: 16px; }
+body:has(.hud .stats:not(:empty)) .hud { padding-right: 96px; } /* play-test: keep TASKS · MAP · NOTES · ITEMS · MENU clear of the music button */
 body:has(.hud .stats:not(:empty)) .hud .tabs.small { margin-right: 74px; }
 #mapCv { cursor: pointer; }
 /* phones: the HUD keeps to two short rows and scrolls sideways instead of spilling off screen */
@@ -1333,7 +1334,7 @@ html.calm *, html.calm *::before, html.calm *::after { animation-duration: .01s 
 .pttoff { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font: .55rem var(--px); letter-spacing: .08em; color: var(--muted); box-shadow: inset 0 0 0 1px #5a4a32; }
 .hshop.can { color: #fff; box-shadow: 0 0 0 2px #000, 0 0 0 3px #dfe6ef, 0 0 14px #dfe6ef88; animation: glowpulse 2s steps(4) infinite; }
 /* a bell rings: a banner swings down, the bell tolls, the bell pips pulse */
-.bellban { position: fixed; top: 92px; left: 50%; z-index: 40; display: flex; gap: 16px; align-items: center; max-width: min(560px, 92vw); padding: 14px 20px 14px 16px; transform: translateX(-50%); color: #2a1d10; pointer-events: none;
+.bellban { position: fixed; top: calc(var(--hudH, 56px) + 112px); /* play-test: below the castle's bar and the flood toast, not on them */ left: 50%; z-index: 40; display: flex; gap: 16px; align-items: center; max-width: min(560px, 92vw); padding: 14px 20px 14px 16px; transform: translateX(-50%); color: #2a1d10; pointer-events: none;
   background: linear-gradient(180deg, #f3e7cb, #dcc596); box-shadow: 0 0 0 3px #000, inset 0 0 0 3px #8a6a3e, 8px 8px 0 #0008; animation: bellin .45s steps(5) both, bellout .4s steps(4) 4.8s forwards; }
 .bellban .bbell { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #3a2a1a, #1a120a); box-shadow: 0 0 0 3px #000, 0 0 0 6px #c9a35a; transform-origin: 50% 10%; animation: bellswing .9s steps(6) 4; }
 .bellban b { display: block; font: 700 1rem var(--px); letter-spacing: .2em; color: #a8242f; }
@@ -1521,3 +1522,9 @@ html.pubload body::before { content: ''; position: fixed; left: 50%; top: 45%; w
 html.pubload body::after { content: 'OPENING THE RECORD…'; position: fixed; left: 0; right: 0; top: calc(45% + 48px); text-align: center; font: 700 .7rem 'Silkscreen', monospace; letter-spacing: .2em; color: #f2c14e; z-index: 99; }
 .gmenu { display: grid; gap: 10px; } .gmenu .btn { width: 100%; text-align: center; text-decoration: none; }
 .gmenu .btn.red { background: #8a1f22; color: #fff; }
+
+/* play-test: the pixel font's "fi" ligature drew as "A" ("Arst the hour", "Ave minutes") */
+*, *::before, *::after { font-variant-ligatures: none !important; font-feature-settings: "liga" 0, "clig" 0, "calt" 0, "dlig" 0 !important; } /* every element: a `font:` shorthand resets ligatures */
+
+/* play-test: a tall panel hid its BACK / CLOSE row below a scroll; keep it pinned to the panel's bottom */
+.sheet > .row:last-child:has([data-act="close"]) { position: sticky; bottom: -18px; z-index: 2; margin-bottom: -18px; padding: 10px 0 18px; background: var(--panel); }

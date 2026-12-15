@@ -130,7 +130,7 @@ function run<K extends keyof Game>(op: K, ...args: Parameters<Fn<K>>): ReturnTyp
   // the table's talk is shared: with friends at the table nobody is 'you' in it, every line uses names
   const r = mp?.host && op === 'toTable' ? g.as(g.seat, () => f.apply(g, args), true) : f.apply(g, args)
   if (mp?.host) { share(); keepSoon() } // the host's game is the table's: a reload can bring it back
-  else if (mp) { mp.net.send({ t: 'act', op, args, ...actExtra }); actExtra = {} }
+  else if (mp) { mp.net.send({ t: 'act', to: mp.hostId, op, args, ...actExtra }); actExtra = {} } // to the host only: a stab or a night move seen by another friend names the Hollow
   else keepSoon()
   return r
 }
@@ -375,7 +375,7 @@ function onNet(m: Msg) {
   } else {
     if (m.t === 'host' && from !== mp.hostId) { if (!hostGone) return; mp.hostId = from; sayHello() } // the host is back in a new tab: knock again (only while the host is gone: any member can send 'host')
     if (from === mp.hostId) { clearTimeout(hostGone); hostGone = 0 }
-    if (m.t === 'seat' && m.to === mp.net.id && typeof m.seat === 'number') { mp.seat = m.seat; mp.hostId = from; scene.actors.clear() }
+    if (m.t === 'seat' && m.to === mp.net.id && typeof m.seat === 'number' && (!mp.hostId || from === mp.hostId)) { mp.seat = m.seat; mp.hostId = from; scene.actors.clear() } // only the host seats you: any member could send 'seat'
     else if (m.t === 'state' && typeof m.s === 'string' && mp.seat >= 0 && from === mp.hostId) { if (Array.isArray(m.looks)) for (const [n, c] of m.looks as [string, string][]) setLook(String(n), String(c)); load(m.s, m.clock) }
     else if (m.t === 'sealed' && m.to === mp.net.id && typeof m.id === 'string' && Array.isArray(m.chainOf)) void friendSeal(m.id, String(m.contract), (m.chainOf as unknown[]).map(Number), typeof m.runner === 'string' ? m.runner : undefined)
     else if (m.t === 'clock' && typeof m.clock === 'number') dayLeft = m.clock
@@ -1060,6 +1060,7 @@ function miniHTML(m: Mini) {
 }
 const curMini = () => sheet?.k === 'mission' ? sheet.game : null
 let stopGame: (() => void) | null = null
+let talkSheet: (Sheet & { k: 'murmurs' }) | null = null // the table talk you left to chalk your slate
 /** Opens a room's own game in the card and runs it until it scores. */
 function playRoom(room: Area, target?: number) {
   const make = ROOM_GAMES[room]
@@ -1310,7 +1311,7 @@ function tableVisuals() {
   scene.lightsUp = true
   scene.storm = false
   for (const c of g.log.candles) if (c.state !== 'lit') scene.dropCandle(c.room)
-  sheet = { k: 'murmurs', said: [], peek: null, mode: null, askWho: null } // ghosts sit in and watch; they no longer act
+  talkSheet = null; sheet = { k: 'murmurs', said: [], peek: null, mode: null, askWho: null } // ghosts sit in and watch; they no longer act
   talkUntil = g.you.alive && !g.alibi[g.seat] ? 0 : Date.now() + TALK_SECS * 1000 // the living give an alibi first; then the minute of talk starts
   chatterAt = Date.now() + 3000; chatterN = 0
   render()
@@ -1952,7 +1953,8 @@ function act(a: string, id: number) {
     case 'silent': if (sheet?.k === 'murmurs') { run('silent'); sheet.said.push({ who: g.seat, text: 'You say nothing. Eyes slide past you.' }) } break
     case 'seats': if (mp && (!mp.host || mp.peers.size)) break; seats = id; g = new Game(Date.now() >>> 0, { chapter, seats }); if (mp) g.players[0].name = myName || 'Host'; scene.actors.clear(); startLobby(); break
     case 'peek': if (sheet?.k === 'murmurs') { if (id < 0) sheet.seal = !sheet.seal; else sheet.peek = run('peekSlate', id) } break // -1 opens the pick
-    case 'toSlate': if (!y.alive) { slateGo(null); break } if (!g.acted && sheet?.k === 'murmurs') act('silent', 0); sheet = { k: 'slate' }; break // chalk any time at the table: no move made counts as staying quiet // a ghost only watches the slates turn
+    case 'toSlate': if (!y.alive) { slateGo(null); break } if (!g.acted && sheet?.k === 'murmurs') act('silent', 0); if (sheet?.k === 'murmurs') talkSheet = sheet; sheet = { k: 'slate' }; break
+    case 'backTalk': if (talkSheet) sheet = talkSheet; break // play-test: chalking hid the table talk with no way back // chalk any time at the table: no move made counts as staying quiet // a ghost only watches the slates turn
     case 'vote': case 'blank': slateGo(a === 'blank' ? null : id); break
     case 'haunt': run('haunt', id); slateGo(null); break
     case 'afterBanish': sheet = null; return nightFalls()
@@ -2043,6 +2045,7 @@ let pressing = false, renderLater = false // a rebuild between press and release
 document.addEventListener('pointerdown', e => { if ((e.target as HTMLElement).closest?.('#sheetIn button')) pressing = true }, true)
 document.addEventListener('pointerup', () => { pressing = false; if (renderLater) setTimeout(() => { if (renderLater && !pressing) render() }, 0) }, true)
 function render(force = false) {
+  if (g.phase === 'end') recordEnd() // play-test: a game the slates ended went straight to the end screen and was never counted (once per game: see recorded)
   if (pressing && !force) { renderLater = true; return }
   renderLater = false
   const y = g.you
@@ -2807,7 +2810,7 @@ function sheetHTML(): string {
           ${y.traitor ? `<button class="btn ghost small" data-act="forge" data-id="${p.id}" ${y.coins < FORGE_COST ? 'disabled' : ''}>${ico('letter', 16)} FORGE ${FORGE_COST}</button>` : ''}
           ${g.items.relicLantern ? `<button class="btn ghost small" data-act="relicLantern" data-id="${p.id}" title="Your Lantern relic: the contract shows their role to you alone">${ico('lantern', 16)} RAISE LANTERN</button>` : ''}
         </div>`).join('')}</div>
-        <button class="btn ghost" data-act="blank" data-auto="45">${ico('slate', 16)} LEAVE IT BLANK</button>`
+        <div class="row">${talkSheet ? `<button class="btn ghost" data-act="backTalk">${ico('speak', 16)} BACK TO THE TALK</button>` : ''}<button class="btn ghost" data-act="blank" data-auto="45">${ico('slate', 16)} LEAVE IT BLANK</button></div>`
     case 'reveal': return revealHTML(sheet.out)
     case 'haunt':
       return `${label('ROUND TABLE · AS A GHOST')}<h2 class="blue">Leave a cold spot</h2><p class="muted">The living will shiver near this guest and suspect them more.</p>
@@ -2956,8 +2959,8 @@ function sheetHTML(): string {
             const v = l.votes[p.id], bells = l.slots[p.id] ?? [], lies = g.claims.filter(c => c.day === l.day && c.who === p.id && c.about === p.id && !c.truth && c.bell !== undefined)
             const fate = l.banished === p.id ? '<i class="cstamp">BANISHED</i>' : l.murdered === p.id ? `<i class="cstamp">${esc((p.out?.how ?? 'killed').toUpperCase())}</i>` : ''
             return `<div class="cg ${p.traitor ? 'hol' : ''}" style="--c:${p.color}">${fate}<span class="cface">${face(p, '', true)}</span><b>${esc(p.isYou ? 'You' : p.name)}</b>
-              <span class="crooms">${bells.some(Boolean) ? bells.map((r, b) => `<em title="where they stood at bell ${b + 1}">${b + 1} · ${esc(r ? ROOM_NAME[r] : 'hall')}</em>`).join('') : '<em>the hall</em>'}${lies.map(c => `<em class="red" title="a claim that was false">✗ said ${esc(ROOM_NAME[c.room])} at bell ${c.bell! + 1}</em>`).join('')}</span>
-              <span class="cvote">${v !== null ? `✎ ${esc(g.players[v].isYou ? 'you' : g.players[v].name)}` : l.day < g.day || g.phase === 'end' ? 'blank slate' : '…'}</span></div>`
+              <span class="crooms">${bells.some(Boolean) ? bells.map((r, b) => `<em title="where they stood at bell ${b + 1}">Bell ${b + 1}: ${esc(r ? ROOM_NAME[r] : 'Great Hall')}</em>`).join('') : '<em>Stayed in the Great Hall</em>'}${lies.map(c => `<em class="red" title="a claim that was false">✗ Lied: claimed ${esc(ROOM_NAME[c.room])} at bell ${c.bell! + 1}</em>`).join('')}</span>
+              <span class="cvote">${v !== null ? `✎ Voted ${esc(g.players[v].isYou ? 'you' : g.players[v].name)}` : l.day < g.day || g.phase === 'end' ? 'Voted blank' : '…'}</span></div>`
           }).join('')}</div>${nightRow(l.day)}</section>`).join('')}</div>
         ${sealedT && explorer() && chainMeta?.hollowmere ? `<p class="muted small">Game #${sealedT.id} on the <a class="gold" href="${explorer()}/address/${chainMeta.hollowmere}" target="_blank" rel="noopener">Hollowmere contract ↗</a> (source verified). Every proof link is the transaction that handed Zama’s KMS proof to it. <a class="gold" href="/?verify=${sealedT.id}" target="_blank" rel="noopener">Verify this game ↗</a> (anyone, no wallet).</p>` : ''}
         <div class="row endrow"><button class="btn ghost" data-act="chronicle">◂ THE ENDING</button><button class="btn ghost" data-act="toLobby">TO THE LOBBY</button><button class="btn" data-act="again">PLAY AGAIN</button></div>`
@@ -2976,11 +2979,11 @@ function nightRow(day: number) {
   const m = nightsSent.get(day); if (!m) return ''
   const nm = (i: number) => esc(g.players[i].isYou ? 'you' : g.players[i].name), lines: string[] = []
   for (const [k, v] of Object.entries(m)) {
-    if (v.blade !== null && v.blade !== undefined) lines.push(`<b class="red">${nm(+k)}</b> chalked ${nm(v.blade)}`)
+    if (v.blade !== null && v.blade !== undefined) lines.push(`<b class="red">${nm(+k)}</b> marked ${nm(v.blade)} for death`)
   }
   const lt = g.logs.find(l => l.day === day + 1)?.letter // answered when the next day's slates closed
   if (lt) lines.push(`a red letter reached <b>${nm(lt.to)}</b>, who ${lt.join ? '<b class="red">joined the Hollow</b>' : 'tore it up'}`)
-  return `<footer class="cnight">${ico('moon', 16)} <b>NIGHT ${day}</b><span>${lines.join(' · ') || 'nobody moved'}</span>${proofs.get(`n${day}`) === 'sealing' ? '<small class="gold"> sealing…</small>' : ''}${txLink(`n${day}`)}</footer>`
+  return `<footer class="cnight">${ico('moon', 16)} <b>NIGHT ${day}</b><span>${lines.join(' · ') || 'a quiet night: nobody was marked'}</span>${proofs.get(`n${day}`) === 'sealing' ? '<small class="gold"> sealing…</small>' : ''}${txLink(`n${day}`)}</footer>`
 }
 let revealFx = -1 // the day whose verdict already shook the castle (render runs often)
 function revealHTML(out: Player | null) {

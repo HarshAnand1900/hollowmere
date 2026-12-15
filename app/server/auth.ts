@@ -4,7 +4,7 @@
 // shortcut: the house can derive every signed-in player's game key (custodial, like most game logins), so it could read
 // their sealed role. Players who want a key only they hold use their own wallet. A real launch would use an MPC wallet.
 import { createHmac } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { Connect } from 'vite'
 
 type Rec = { played: number; won: number; hollow: number; hollowWon: number; last?: string; best?: number; games?: { t: number; won: boolean; hollow: boolean; day: number; id?: string }[] }
@@ -15,10 +15,20 @@ export function auth(env: Record<string, string>): Connect.NextHandleFunction {
   const clientId = env.GOOGLE_CLIENT_ID ?? '', secret = env.SESSION_SECRET ?? ''
   const on = clientId.length > 10 && secret.length >= 32
   const mac = (label: string, v: string) => createHmac('sha256', secret).update(`${label}:${v}`).digest('hex')
-  let profiles: Record<string, Profile> = {}
-  try { if (existsSync(FILE)) profiles = JSON.parse(readFileSync(FILE, 'utf8')) } catch { profiles = {} }
+  let profiles: Record<string, Profile> = {}, frozen = false // frozen: the damaged file couldn't be moved aside, so never save over it
+  try { if (existsSync(FILE)) profiles = JSON.parse(readFileSync(FILE, 'utf8')) } catch (e) {
+    // a damaged file is kept aside, never overwritten by an empty one: every player's record is in it
+    const aside = new URL(`./profiles.bad-${Date.now()}.json`, import.meta.url)
+    try { renameSync(FILE, aside) } catch { frozen = true }
+    console.warn('[auth] profiles.json unreadable, moved to', aside.pathname, (e as Error).message)
+  }
   let saveT: NodeJS.Timeout | null = null
-  const save = () => { saveT ??= setTimeout(() => { saveT = null; writeFileSync(FILE, JSON.stringify(profiles, null, 1)) }, 1000) }
+  const TMP = new URL('./profiles.json.tmp', import.meta.url)
+  const save = () => { if (!frozen) saveT ??= setTimeout(() => {
+    saveT = null
+    try { writeFileSync(TMP, JSON.stringify(profiles, null, 1)); renameSync(TMP, FILE) } // whole file or the old one: a cut-off write can't leave half a file
+    catch (e) { console.warn('[auth] profiles not saved:', (e as Error).message) } // a full disk must not take the game server down
+  }, 1000) }
   const session = (token: unknown) => {
     if (typeof token !== 'string') return null
     const [id, sig] = token.split('.')

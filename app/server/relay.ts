@@ -8,6 +8,8 @@ const rooms = new Map<string, Map<string, ServerResponse>>()
 // break-test: ids are announced to the room, so each connection also proves a secret key: without it, a stranger with the code
 // could reconnect as a friend (and receive their private copy) or post messages in their name
 const keys = new Map<string, string>() // code:id -> key
+// one visitor could hold all MAX_ROOMS open and nobody else could host: open streams are counted per address
+const MAX_PER_IP = 16, perIp = new Map<string, number>()
 
 export function relay(req: IncomingMessage, res: ServerResponse, next: () => void) {
   const m = /^\/mp\/([A-Z]{4})(?:\?id=([a-z0-9]{6,16})&k=([a-z0-9]{16,40}))?$/.exec(req.url ?? '')
@@ -22,6 +24,9 @@ export function relay(req: IncomingMessage, res: ServerResponse, next: () => voi
     if (room.size >= MAX_ROOM && !room.has(id)) return fail(409)
     const kk = `${code}:${id}`
     if (keys.has(kk) && keys.get(kk) !== k) return fail(403) // that id belongs to someone else
+    const ip = String(req.headers['x-forwarded-for'] ?? '').split(',').pop()!.trim() || req.socket.remoteAddress || '?' // the proxy's own entry is the last one
+    if ((perIp.get(ip) ?? 0) >= MAX_PER_IP) return fail(429)
+    perIp.set(ip, (perIp.get(ip) ?? 0) + 1)
     keys.set(kk, k)
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' })
     res.write(': open\n\n')
@@ -30,6 +35,7 @@ export function relay(req: IncomingMessage, res: ServerResponse, next: () => voi
     const ping = setInterval(() => res.write(': ping\n\n'), 20_000) // keeps proxies from closing a quiet stream
     req.on('close', () => {
       clearInterval(ping)
+      const left = (perIp.get(ip) ?? 1) - 1; if (left > 0) perIp.set(ip, left); else perIp.delete(ip)
       if (room.get(id) !== res) return
       room.delete(id); keys.delete(kk)
       if (!room.size) rooms.delete(code)

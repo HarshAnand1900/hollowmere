@@ -96,12 +96,13 @@ export function checkRoles(roles: boolean[], hollowCount: number, verdicts: Verd
   const out: Check[] = [], h = roles.filter(Boolean).length
   out.push({ ok: h === hollowCount || h === hollowCount + 1, text: `The KMS decrypted ${roles.length} roles: ${h} Hollow (${hollowCount} dealt${h === hollowCount + 1 ? ', plus one Keeper turned by the red letter' : ''}).` })
   // Replay the verdicts against the true roles: the game must go on after every one but the last, then end as declared.
-  // shortcut: assumes no red-letter recruit (sealed games in the app never send one); a recruit would read as Hollow from the deal.
+  // A red-letter recruit reads as Hollow from the deal, but the chain hides when they turned: mid-game, they may still have been a Keeper.
+  const recruit = h === hollowCount + 1
   const gone = new Set<number>(), left = () => { const a = roles.map((_, i) => i).filter(i => !gone.has(i)), t = a.filter(i => roles[i]).length; return { t, f: a.length - t } }
   const call = (t: number, f: number) => t === 0 ? 'keepers' : t >= f ? 'hollow' : null
   verdicts.forEach((v, k) => {
     if (v.seat !== NONE) gone.add(v.seat)
-    const { t, f } = left(), now = call(t, f), last = k === verdicts.length - 1
+    const { t, f } = left(), now = recruit && t > 0 ? call(t - 1, f + 1) : call(t, f), last = k === verdicts.length - 1
     if (v.kind === 'day' && v.seat !== NONE) out.push({ ok: true, text: `Day ${v.day}: seat ${v.seat + 1}, banished with its role sealed, was ${roles[v.seat] ? 'HOLLOW' : 'a Keeper'}.` })
     if (!last && now) out.push({ ok: false, text: `After ${v.kind} ${v.day} the ${now === 'keepers' ? 'Keepers' : 'Hollow'} had already won, but the contract played on.` })
   })
