@@ -401,6 +401,62 @@ describe("Hollowmere (FHE)", function () {
     });
   });
 
+  describe("randomized: the encrypted rules match a plain count", () => {
+    let r = 0x7a11;
+    const rnd = (k: number) => { r = (r * 48271) % 2147483647; return Math.floor((r / 2147483647) * k); };
+
+    it("random slates over several days banish exactly whom a plain tally would", async () => {
+      const seen = { out: 0, tie: 0, blanks: 0 };
+      for (let game = 0; game < 3; game++) {
+        const t = await Table.open(9, 2);
+        for (let d = 0; d < 4 && (await t.c.state(t.id)).phase === 1n; d++) {
+          const alive = await t.alive();
+          const live = alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
+          const focus = [live[rnd(live.length)], live[rnd(live.length)], live[rnd(live.length)]]; // a few names, so majorities and ties both happen
+          const moves: Record<number, DayMove> = {}, slates: number[] = [];
+          for (const i of live) {
+            const x = rnd(10), s = x < 2 ? NONE : x < 3 ? (alive.indexOf(false) >= 0 ? alive.indexOf(false) : NONE) : focus[rnd(3)]; // blank, a dead seat, or a focus name
+            moves[i] = { slate: s }; slates.push(s);
+          }
+          const count = new Map<number, number>(); let blanks = 0;
+          for (const s of slates) if (s !== NONE && alive[s]) count.set(s, (count.get(s) ?? 0) + 1); else blanks++;
+          const best = Math.max(0, ...count.values()), tops = [...count].filter(([, c]) => c === best);
+          const want = best > 0 && tops.length === 1 && blanks <= best ? tops[0][0] : NONE;
+          expect((await t.day(moves)).banished, `day ${d}: ${JSON.stringify(slates)}`).to.equal(want);
+          seen[want !== NONE ? "out" : tops.length > 1 ? "tie" : "blanks"]++;
+          if ((await t.c.state(t.id)).phase === 2n) await t.night({});
+        }
+      }
+      expect(seen.out, JSON.stringify(seen)).to.be.greaterThan(0);
+      expect(seen.tie + seen.blanks, JSON.stringify(seen)).to.be.greaterThan(0);
+    });
+
+    it("random shopping: purses, bags and the shared shelf match a plain ledger", async () => {
+      const t = await Table.open(9, 2);
+      const { keepers } = await rolesOf(t);
+      const buyers = keepers.slice(0, 4), cap = Number(await t.c.EARN_CAP()), stock = [3, 2]; // 4 buyers for 3 shields and 2 antidotes
+      const purse = new Map(buyers.map((i) => [i, 0])), bag = new Map(buyers.map((i) => [i, 0]));
+      const seen = { paid: 0, short: 0, soldOut: 0 };
+      for (let d = 0; d < 3; d++) {
+        const moves: Record<number, DayMove> = {};
+        for (const i of buyers) moves[i] = { earned: [0, 5, 20, 40, 300, 60000][rnd(6)], order: rnd(16) }; // the dagger and poison bits must cost a Keeper nothing
+        if (d === 0) moves[buyers[0]] = { earned: 5, order: 3 }; // 40 owed, 5 held: refused whole
+        for (const i of buyers) { // seats submit in seat order, so the shelf empties in that order
+          const m = moves[i], p = purse.get(i)! + Math.min(m.earned!, cap);
+          const want = [0, 1].filter((k) => (m.order! >> k) & 1 && !((bag.get(i)! >> k) & 1));
+          if (want.some((k) => !stock[k])) seen.soldOut++;
+          const get = want.filter((k) => stock[k] > 0), cost = 20 * get.length;
+          if (p >= cost) { purse.set(i, p - cost); for (const k of get) { bag.set(i, bag.get(i)! | (1 << k)); stock[k]--; } if (cost) seen.paid++; }
+          else { purse.set(i, p); seen.short++; }
+        }
+        await t.day(moves);
+        for (const i of buyers) expect({ purse: await t.purse(i), bag: await t.bag(i) }, `day ${d}, seat ${i}`).to.deep.equal({ purse: purse.get(i), bag: bag.get(i) });
+        if ((await t.c.state(t.id)).phase === 2n) await t.night({});
+      }
+      expect(Math.min(seen.paid, seen.short, seen.soldOut), JSON.stringify(seen)).to.be.greaterThan(0);
+    });
+  });
+
   describe("winning", () => {
     it("Keepers win when the last Hollow is banished, and every role becomes public", async () => {
       const t = await Table.open(5, 1);

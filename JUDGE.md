@@ -13,6 +13,8 @@ Hollowmere is a castle social-deduction game. A few guests are secretly **Hollow
 | Contract (Sepolia, source verified) | [`0xd148b5f967FA9A15726dbf541d2dfcC3267028E2`](https://sepolia.etherscan.io/address/0xd148b5f967FA9A15726dbf541d2dfcC3267028E2) |
 | Demo video | [YouTube](https://youtu.be/xMibvoRz80Q) · [X](https://x.com/harsh1900h/status/2132535377647038489) |
 
+**What to look for in five minutes:** one proof cycle. Private role → encrypted task → encrypted vote → KMS-proven banishment → encrypted night → KMS-proven victim. Silver, the shop, relics and the Séance are optional depth; skip them on a first game.
+
 Desktop with a keyboard is best. Phones work (drag to walk, on-screen buttons).
 
 ---

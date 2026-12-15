@@ -7,7 +7,7 @@ import { createHmac } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import type { Connect } from 'vite'
 
-type Rec = { played: number; won: number; hollow: number; hollowWon: number; last?: string; best?: number }
+type Rec = { played: number; won: number; hollow: number; hollowWon: number; last?: string; best?: number; games?: { t: number; won: boolean; hollow: boolean; day: number; id?: string }[] }
 type Profile = { name: string; picture?: string; record: Rec; since: number; seen: number }
 const FILE = new URL('./profiles.json', import.meta.url)
 
@@ -55,6 +55,7 @@ export function auth(env: Record<string, string>): Connect.NextHandleFunction {
       if (typeof b.name === 'string' && b.name.trim()) p.name = b.name.trim().slice(0, 12)
       if (r && typeof r === 'object') for (const k of ['played', 'won', 'hollow', 'hollowWon', 'best'] as const) if (Number.isInteger(r[k]) && r[k]! >= 0 && r[k]! < 1e6) p.record[k] = r[k]!
       if (r && typeof r.last === 'string') p.record.last = r.last.slice(0, 80)
+      if (r && Array.isArray(r.games)) p.record.games = r.games.slice(0, 20).filter(x => x && Number.isFinite(x.t) && Number.isInteger(x.day)).map(x => ({ t: +x.t, won: x.won === true, hollow: x.hollow === true, day: Math.min(99, Math.max(0, x.day)), ...(typeof x.id === 'string' && /^\d{1,12}$/.test(x.id) ? { id: x.id } : {}) }))
       save()
       return send(200, { profile: p })
     }

@@ -361,3 +361,54 @@ is written in the README. The full fix is a server-run castle or sealed multipla
   - a friend can host and join through the keyed relay;
   - random-input solo games end with no page errors on desktop and phone sizes, for both sides;
   - tests 47/47.
+
+## D63: two more reviews, the calls
+
+The reviews scored Hollowmere 82 (2nd) and 87 (2nd). Both said the same thing in different words: the engineering is there, and a judge should see one game, not every feature.
+
+- **Taken:**
+  - The docs (README, JUDGE.md, the judge page) now lead with one proof cycle: private role → encrypted task → encrypted vote → KMS-proven banishment → encrypted night → KMS-proven victim. Silver, the shop, relics and the Séance are marked as optional depth.
+  - Two randomized contract tests check the encrypted rules against a plain count:
+    - random slates over 3 games: majority, tie, blank-majority and dead-seat slates;
+    - random shopping by 4 Keepers for 3 shields and 2 antidotes, including forged earnings, blade bits a Keeper can't buy, a refused order and a sold-out shelf.
+    - Contract tests: 41 → 43.
+  - **Vote Seal:** you now choose whose slate to read.
+  - **Sleep:** the button sat under the open map, so a tap walked you off. It now sits above the map.
+  - **The castle's bar** keeps its label on phones; breakfast showed it bare.
+  - **Practice shop:** no more "N left in the castle". A dropping dagger count told Keepers a Hollow had bought it. Sealed games already hid the shelf.
+- **Checked and already fine:**
+  - G leads a Hollow to a candle, then to the altar (headless run).
+  - The uncapped-`earned` contract finding in an older report is stale: `_bank` caps at `EARN_CAP`.
+  - The bar is consistently named "the castle's task bar".
+- **Not taken:**
+  - **Running solo bots on the server so the tab never knows a role.** It is the one real confidentiality gap, but it moves the engine's bot logic, movement and timers off the tab. That is a rewrite of the game loop, too risky for a live, submitted build. It stays in Honest limits.
+  - Video edits and more human players are the author's to do.
+
+## D64: the first two-browser game with a friend
+
+Harsh played a sealed game against himself in two browsers. Joining and voice worked; sync did not.
+
+- **Fixed:**
+  - **Start:** the friend now sees the sealing card the moment the host starts, and goes back to the room if sealing fails. The setup button reads START THE GAME · N PEOPLE.
+  - **Night:** the host used to wait for the chain's proof (minutes) before anyone's night ended, and a friend's tab ran ahead. Now the friend's move travels with their night. Once every person has slept, the host shows the verdict the contract will reach, and the proof checks it behind, the same way solo does. A friend who stays awake holds the night until they sleep or the night clock ends.
+  - **Friends' chain moves wait for the contract to open that phase.** A night move sent while the day was still being proven was refused (WrongPhase), and the table then waited five minutes for it.
+  - **The "you saw Mira bar a door" clue is gone.** Bots barred doors when a human walked behind them, and the clue claimed a sighting that never happened. A bot now won't bar a door anyone can see. The bar thud stays.
+  - **Silver:** ITEMS showed the on-chain cSILVER balance from the last Round Table, and the shop showed silver you can spend. ITEMS now leads with the spendable amount and names the on-chain one as the last Round Table's.
+  - **Leaving and rejoining:**
+    - a friend who drops keeps their seat for 60 s;
+    - a reload rejoins the same seat by wallet;
+    - after 60 s, or on LEAVE, a sealed seat is "away", and the runner (the seat's chosen operator) sends a blank move for it on chain, including mid-phase;
+    - someone entering the code after the start is told the game has begun;
+    - a host who drops is waited for 2 min.
+  - **Host resume:** a reloaded host reopens the same room and holds each friend's seat.
+  - **MENU** in the game: room code and link, music, resync (friends), how to play, reconnect help, and leave or end (two taps).
+  - **History:** the lobby lists your last 20 games with a link to each proof. A friends game that never ended never counted; that is why the stats stayed at 0.
+  - **Public pages** (judge, proof, guide) no longer flash the landing page while they load; a pixel seal and "OPENING THE RECORD…" show instead.
+  - **Phones:** the HUD tabs are icon-only and your role and silver pills wrap instead of scrolling out of sight.
+- **Checked (headless, two browsers, local FHE chain):**
+  - start sync;
+  - a full game with every day and night proven;
+  - a friend leaving mid-game, after which the host plays on and the proofs still match;
+  - a reload rejoining the same seat;
+  - a late stranger turned away.
+- **Not fixed, by design:** "Stopped" games on the proof page are abandoned or task-bar wins. The contract has no way to end a game by the bar or by abandonment, and adding one means a redeploy.

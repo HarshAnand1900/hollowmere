@@ -9,12 +9,12 @@ import { Seat, type ChainInfo, type DayMove, type NightMove, type Stage } from '
 import { fund } from '../src/chain/fund.ts'
 
 type Job = { op: string; p: Promise<unknown>; stages: Stage[]; out?: { ok: true; v: unknown } | { ok: false; e: Error } }
-type Table = { bots: Map<number, Seat>; humans: string[]; n: number; busy: Promise<unknown>; secret: string; job?: Job; drop?: ReturnType<typeof setTimeout> }
+type Table = { bots: Map<number, Seat>; humans: string[]; n: number; busy: Promise<unknown>; secret: string; job?: Job; drop?: ReturnType<typeof setTimeout>; away?: number[] }
 const tables = new Map<string, Table>()
 const INFO = 'public/chain.json'
 const opened: number[] = [] // when each sealed table was opened in the last hour
 const byIp = new Map<string, number[]>() // break-test: one visitor could spend the whole hour's tables and lock everyone else out
-const PER_IP = 4
+const PER_IP = Number(process.env.SEALED_PER_IP || 4) // local tests come from one address
 
 function info(): ChainInfo | null {
   return existsSync(INFO) ? JSON.parse(readFileSync(INFO, 'utf8')) : null
@@ -72,7 +72,7 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
       const key = `${ci.hollowmere}:${id}`
       const secret = randomBytes(16).toString('hex') // break-test: game ids are public, so a stranger could drive these bots; only the opener gets this
       tables.set(key, { bots, humans, n, busy: Promise.resolve(), secret })
-      return send(200, { id: String(id), seats, humanSeats, botRoles: roles, contract: ci.hollowmere, key: secret })
+      return send(200, { id: String(id), seats, humanSeats, botRoles: roles, contract: ci.hollowmere, key: secret, runner: host.address })
     }
     const t = tables.get(`${ci.hollowmere}:${b.id}`)
     if (!t) return send(404)
@@ -100,10 +100,18 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
       // repeats the same POST until it gets the result (202 = still working). A finished job is handed out once.
       if (t.job?.out && t.job.op !== op) t.job = undefined
       const stages: Stage[] = [], note = (st: Stage) => { stages.push(st) }
+      t.away = (Array.isArray(b.away) ? b.away : []).filter((x): x is number => Number.isInteger(x) && x >= 0 && x < 16) // every repeat brings the host's current list
+      // a friend who left: a BLANK move from the runner, only for a seat whose own wallet chose it as stand-in (operatorOf)
+      const blanks = async (st: { alive: number; sent: number }) => {
+        const closer = t.bots.values().next().value!, out: number[] = []
+        for (const i of new Set(t.away)) if (!t.bots.has(i) && (st.alive >> i) & 1 && !((st.sent >> i) & 1) && String(await closer.c.operatorOf(closer.id, i)).toLowerCase() === closer.address.toLowerCase()) out.push(i)
+        return out
+      }
       const job = t.job ??= { op, stages, p: run(async () => {
         const st = await t.bots.values().next().value!.state()
         const closer = t.bots.values().next().value! // the host bot: it also sends every bot's move, with one proof
         const due = [...t.bots.keys()].filter(i => (st.alive >> i) & 1 && !((st.sent >> i) & 1))
+        for (const i of await blanks(st)) { due.push(i); moves[i] = {} }
         const batch = due.length ? await (op === 'day' ? closer.sendDayFor(due.map(i => [i, moves[i] ?? {}])) : closer.sendNightFor(due.map(i => [i, moves[i] ?? {}]))) : null
         // if everyone else (you) is already on chain, close right behind the bots' moves: same sender, so same block, in order
         const s1 = await closer.state(), dueMask = due.reduce((m, i) => m | (1 << i), 0)
@@ -122,6 +130,8 @@ export const sealed: Connect.NextHandleFunction = async (req, res, next) => {
         while (true) {
           const s = await closer.state()
           if ((s.sent & s.alive) === s.alive) break
+          const late = await blanks(s) // a friend left while we waited
+          if (late.length) await (await (op === 'day' ? closer.sendDayFor(late.map(i => [i, {}])) : closer.sendNightFor(late.map(i => [i, {}])))).mined
           if (Date.now() > deadline) throw new Error('a player’s move never arrived')
           await new Promise(r => setTimeout(r, 1500))
         }

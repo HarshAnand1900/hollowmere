@@ -95,6 +95,7 @@ p { margin: .35em 0; }
 .item p { margin: 2px 0 0; font-size: .85rem; color: var(--muted); }
 .mapview { position: absolute; inset: 0; background: #0d0b09; z-index: 7; display: flex; flex-direction: column; padding: 56px 12px 12px; }
 .mapview[hidden] { display: none; }
+#game:has(.mapview:not([hidden])) .use { z-index: 8; } /* play-test: Sleep sat under the open map, so the tap walked you off instead */
 #mapCv { flex: 1; width: 100%; min-height: 0; image-rendering: pixelated; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px var(--edge); }
 .maplegend { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; }
 .maptop { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
@@ -808,7 +809,7 @@ button.vcard:hover { box-shadow: 0 0 0 2px #000, inset 0 0 0 2px var(--gold); }
 @keyframes gain { 40% { box-shadow: 0 0 0 2px #000, inset 0 0 0 2px var(--gold), 6px 6px 0 #0008, 0 0 48px #f2c14eaa; scale: 1.05; } }
 #cbar.full { animation: flicker 1.2s steps(2) infinite; }
 .flycoin { position: fixed; z-index: 60; width: 14px; height: 14px; margin: -7px; pointer-events: none; background: radial-gradient(circle at 35% 35%, #fff6c0 0 20%, #f6c84a 21% 60%, #a8701e 61%); box-shadow: 0 0 0 1px #3a2408, 0 0 10px #ffcf5a; image-rendering: pixelated; }
-@media (max-width: 860px) { #cbar { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 6px 10px; gap: 8px; } .cblabel { display: none; } .cbtrack { width: 58vw; height: 14px; } }
+@media (max-width: 860px) { #cbar { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 6px 10px; gap: 8px; } .cblabel { font-size: .5rem; letter-spacing: .06em; } .cbtrack { width: 40vw; height: 14px; } } /* play-test: an unlabeled gold bar at breakfast */
 
 /* the sealing wait, after a skip: one large card in the middle of the screen */
 .tour.twaitscr { justify-content: center; align-items: center; background: radial-gradient(ellipse at 50% 50%, #05040a66, #05040acc 70%); }
@@ -915,6 +916,8 @@ body:has(.hud .stats:not(:empty)) .hud .tabs.small { margin-right: 74px; }
   .hg .chip { padding: 5px 7px; }
   body:has(.hud .stats:not(:empty)) .hud .tabs.small { margin-right: 64px; }
   .tkpanel { width: 100%; }
+  .hud .tabs.small .tl { display: none; } .hud .tabs.small .tab { padding: 6px 9px; } /* play-test: ITEMS and MENU fell off the right edge */
+  .stats { flex-wrap: wrap; overflow: visible; } /* your role and silver were scrolled out of sight */
 }
 /* a verdict the chain hasn't proven yet: greyed, with a stamp that flips to PROVEN in place */
 [data-proof] > :not(.pstamp):not(.btn) { transition: filter .6s steps(4), opacity .6s steps(4); }
@@ -1508,3 +1511,13 @@ kbd { font: .62rem var(--px); color: var(--ink); background: var(--panel-2); pad
 /* play-test #8: on the paper cards the private note was dark ink on a dark box */
 #sheet.paper .recap { background: #f6ecd2; color: #2a1c10; box-shadow: inset 4px 0 0 #a3192e, 0 0 0 2px #c9a35a; }
 #sheet.paper .recap b { color: #8e1426; }
+.thist { margin: 8px 0; font-size: .8rem; } .thist summary { cursor: pointer; font: 700 .66rem var(--px); letter-spacing: .12em; color: #7a2a1e; }
+.thist ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 160px; overflow: auto; } .thist li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; border-bottom: 1px dashed #0002; }
+.thist li a, .thist li em { margin-left: auto; }
+/* a public page opening: no landing flash, a turning seal instead */
+html.pubload #app { visibility: hidden; }
+html.pubload body::before { content: ''; position: fixed; left: 50%; top: 45%; width: 64px; height: 64px; margin: -32px 0 0 -32px; background: url(/logo.svg) center / contain no-repeat; image-rendering: pixelated; animation: pubwait 1.2s steps(4) infinite; z-index: 99; }
+@keyframes pubwait { 50% { transform: scale(.82) rotate(-8deg); opacity: .6; } }
+html.pubload body::after { content: 'OPENING THE RECORD…'; position: fixed; left: 0; right: 0; top: calc(45% + 48px); text-align: center; font: 700 .7rem 'Silkscreen', monospace; letter-spacing: .2em; color: #f2c14e; z-index: 99; }
+.gmenu { display: grid; gap: 10px; } .gmenu .btn { width: 100%; text-align: center; text-decoration: none; }
+.gmenu .btn.red { background: #8a1f22; color: #fff; }

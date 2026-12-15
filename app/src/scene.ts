@@ -212,6 +212,8 @@ export class Scene {
       const chaser = [...this.actors.values()].some(b => b.id !== a.id && !b.hidden && !this.botAccess(b.id).secret
         && Math.hypot(b.x - door.x, b.y - door.y) < T * 6 && Math.hypot(b.x - a.x, b.y - a.y) > Math.hypot(door.x - a.x, door.y - a.y))
       if (!chaser || this.rand() > 0.02) continue // about a third of a second's chance per opportunity, not every frame
+      const eyes = [...(this.ghost ? [] : [this.me]), ...this.remotePos.values()] // play-test: bots barred in plain sight, and the clue named both Hollow by day 3
+      if (eyes.some(e => Math.hypot(e.x - a.x, e.y - a.y) < T * 9 && lineOfSight(e.x, e.y, a.x, a.y))) continue
       if (this.barDoor(20, a) === 'ok') { this.barsLeft.set(a.id, this.barsLeft.get(a.id)! - 1); this.onBotBar(a.id) }
     }
   }

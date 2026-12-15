@@ -470,6 +470,13 @@ export class Game {
   }
 
   /** A person left mid-game: a bot plays their seat from now on, and anything that was only waiting for them goes ahead. */
+  /** Sealed: friends who left. The runner sends a blank for them on chain, so the castle counts them blank too. */
+  away: number[] = []
+  isAway(id: number) { return !!this.away?.includes(id) }
+  /** A friend gone from a sealed game: blank on chain from now on, and blank here, so both reach the same verdicts. */
+  goAway(id: number) { if (!this.isAway(id)) (this.away ??= []).push(id); this.drop(id) }
+  /** They came back: their seat is theirs again (their own tab sends their moves on chain). */
+  rejoin(id: number) { const i = (this.away ??= []).indexOf(id); if (i >= 0) this.away.splice(i, 1); /* in place: a running chain phase reads this list */ if (!this.humans.includes(id)) this.humans.push(id); this.L[id] ??= newLens() }
   drop(id: number) {
     if (id === 0) return
     this.humans = this.humans.filter(h => h !== id)
@@ -1719,10 +1726,11 @@ export class Game {
   }
 
   /** Read one sealed slate with the Vote Seal (before the slates turn). */
-  peekSlate(): { who: number; target: number | null } | null {
+  peekSlate(who?: number): { who: number; target: number | null } | null {
     if (!this.items.seal || !this.bots.length) return null
+    const live = this.bots.filter(x => x.alive), b = live.find(x => x.id === who) ?? this.pick(live) // play-test: you choose whose slate
     this.items.seal = false
-    const b = this.pick(this.bots.filter(x => x.alive)), target = this.botVote(b)
+    const target = this.botVote(b)
     this.log.peeked = { who: b.id, target }
     return { who: b.id, target }
   }
@@ -1733,7 +1741,7 @@ export class Game {
   private botBallots() {
     const tally = new Map<number, number>(), add = (v: number | null) => { if (v !== null) tally.set(v, (tally.get(v) ?? 0) + 1) }
     for (const p of this.alive) if (this.isHuman(p.id)) add(this.log.votes[p.id] ?? null)
-    for (const p of this.shuffle(this.alive.filter(q => !this.isHuman(q.id)))) {
+    for (const p of this.shuffle(this.alive.filter(q => !this.isHuman(q.id) && !this.isAway(q.id)))) {
       const pk = this.log.peeked?.who === p.id ? this.log.peeked : null
       let v = pk && (pk.target === null || this.players[pk.target].alive) ? pk.target : this.botVote(p)
       const lead = [...tally].sort((a, b) => b[1] - a[1])[0]
@@ -1896,8 +1904,8 @@ export class Game {
   get chainAlive() { const v = this.strike?.day === this.day ? this.players[this.strike.victim] : null; return v ? [...this.alive, v].sort((a, b) => a.id - b.id) : this.alive }
   /** Sealed games: each living seat's day on chain (slate, botch, candles carried to the altar). Keepers send the same shape. */
   dayMoves(b: Record<number, number | null>) {
-    const first = this.alive.find(p => p.traitor), shop = this.shopToday()
-    return Object.fromEntries(this.chainAlive.map(p => [p.id, {
+    const first = this.alive.find(p => p.traitor && !this.isAway(p.id)), shop = this.shopToday()
+    return Object.fromEntries(this.chainAlive.map(p => [p.id, this.isAway(p.id) ? { slate: null, botch: false, candles: 0, join: false, earned: 0, order: 0 } : {
       slate: b[p.id] ?? null,
       botch: false, // tasks are faked, not botched: the contract publishes its botch count, and that would count the Hollow
       candles: p.id === first?.id ? this.lit : 0, // the altar's tally sits with one Hollow; the contract only sums Hollow claims
@@ -1941,6 +1949,7 @@ export class Game {
     const want = recruit ?? (this.canRecruit && !this.humans.some(h => this.players[h].alive && this.players[h].traitor) ? this.planNight().recruit : undefined) // the bots' plan, or your letter
     const lt = want !== undefined && this.canRecruit && !this.players[want].traitor && this.players[want].alive ? want : null
     if (lt !== null) for (const p of this.alive) if (p.traitor && out[p.id]) (out[p.id] as { letter?: number }).letter = lt
+    for (const a of this.away ?? []) if (out[a]) out[a] = { blade: null }
     return out
   }
 

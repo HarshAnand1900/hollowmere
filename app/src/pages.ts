@@ -24,6 +24,7 @@ export async function route() {
   else if (q.has('proof')) void (await import('./verify.ts')).showProof()
   else if (v && /^\d+$/.test(v)) void (await import('./verify.ts')).showVerify(Number(v))
   else { document.querySelector('.verify')?.remove(); document.body.classList.remove('pub') }
+  document.documentElement.classList.remove('pubload')
 }
 if (typeof document !== 'undefined') { // the browser only: verify.ts also runs under node (tests, tools/verify.ts)
 addEventListener('popstate', () => void route())

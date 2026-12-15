@@ -7,6 +7,8 @@ A walkable pixel-art castle. 7 to 12 guests, a few of them secretly Hollow. Role
 
 **[▶ Play free, no wallet](https://hollowmere-fhe.duckdns.org)** · **[🎬 Demo on YouTube](https://youtu.be/xMibvoRz80Q)** · **[𝕏 Demo on X](https://x.com/harsh1900h/status/2132535377647038489)** · **[🧭 Judge guide](https://hollowmere-fhe.duckdns.org/?judge)** · **[✓ Every game, proven](https://hollowmere-fhe.duckdns.org/?proof)** · **[Contract on Sepolia](https://sepolia.etherscan.io/address/0xd148b5f967FA9A15726dbf541d2dfcC3267028E2#code)**
 
+**The core loop, one proof cycle a day:** private role → encrypted task → encrypted vote → KMS-proven banishment → encrypted night → KMS-proven victim. Silver, the shop, relics and the Séance are optional depth on top.
+
 Built for the Zama Developer Program, Season 5: Confidential Gaming.
 
 ![Hollowmere landing page: a castle at night](app/public/media/shots/landing.jpg)
@@ -29,6 +31,10 @@ At night the Hollow's target, their candles on the altar and any Ward in a pocke
 ## The rules
 
 Keepers win when every Hollow is banished, or when the castle's task bar fills. The Hollow win when they equal the Keepers. The task bar is the Keepers' clock against the Hollow: when the night kills are winning, honest work can still save the castle, and Hollow sabotage (floods, poison) is how they slow that clock. Everything else (relics, the shop, the red letter) is a tool for reading or fooling the table, never a way to win.
+
+### Optional depth
+
+None of this is needed to play or to judge the core loop. It is there for players who come back.
 
 **Silver and the shop.** Everyone starts with 10 silver. Glowing coins lie in rooms and halls (walk over them); a coin purse gives 15 if you stand still on it for two seconds. Spend at the Steward in the Great Hall, or from the ◉ SHOP chip in the top bar:
 
@@ -53,7 +59,7 @@ In sealed games silver is **cSILVER**, an ERC-7984 confidential token in your ow
 | The deal is fair | 5,000 encrypted deals on the FHE mock: every one has exactly 2 Hollow, and each of 9 seats came up Hollow 1,058–1,145 times against 1,111 expected (chi-square 4.64 on 8 df; a fair deal fails only above 26.1) | `cd chain && DEALS=5000 npx hardhat test test/FairDeal.ts` |
 | Neither side is favoured, and the Hollow bite | 10,008 simulated games, 7 to 15 guests (the deployed contract seats 7 to 12; the simulator also stress-tests larger tables): Keepers win 49.0%, the Hollow 51.0%; every table size between 44.2% and 53.1% for the Keepers. The ritual kills on night one in 52–87% of games, depending on table size | `cd app && node --experimental-strip-types tools/balance.ts` · [report](design/balance.md) |
 | No fixed strategy beats playing well | Random slates, never chalking, following the loudest accusation and killing your loudest accuser all win less than reading the table (Keeper 34–40% vs 48.8%, Hollow 6–22% vs 50.5%) | same report |
-| Tests | 41 contract tests (mock FHEVM, HCU budgets, fair deal, the cSILVER token), 47 engine tests, 4 end to end; CI runs them on every push | see Tests below |
+| Tests | 43 contract tests (mock FHEVM, HCU budgets, fair deal, the cSILVER token, randomized slates and shopping checked against a plain count), 47 engine tests, 4 end to end; CI runs them on every push | see Tests below |
 
 ![The proof page: every game re-checked, 0 mismatches](app/public/media/shots/proof.jpg)
 
@@ -135,7 +141,7 @@ On Sepolia the server needs `DEPLOYER_KEY` in `chain/.env` to fund each seat's g
 
 | Suite | Count | Command |
 |---|---|---|
-| Contract on the mock FHEVM, including HCU budgets, a fair-deal check and the cSILVER token | 41 | `cd chain && npx hardhat test` |
+| Contract on the mock FHEVM, including HCU budgets, a fair-deal check, the cSILVER token, and randomized days, nights and shopping checked against a plain count | 43 | `cd chain && npx hardhat test` |
 | Game engine and castle world, including table balance | 47 | `cd app && npm test` |
 | End to end against a running chain | 4 | `cd app && npm run test:chain` (needs `npm run chain` and `npm run dev`) |
 
