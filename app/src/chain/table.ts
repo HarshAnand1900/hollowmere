@@ -134,6 +134,8 @@ export async function sealedDawn(s: Sealed): Promise<Set<number>> {
 /** Your room task, scored 0..3, rolls for a relic on chain. Only you can read what it found. */
 export const sealedSearch = (s: Sealed, score: number) => s.seat.search(score)
 export const sealedRelic = (s: Sealed) => s.seat.myRelic()
+/** Your cSILVER balance (ERC-7984), read with your key. */
+export const sealedSilver = (s: Sealed) => s.seat.mySilver()
 /** Your Lantern relic, raised at a guest (engine seat). 0 no Lantern, 1 a Keeper, 2 Hollow. */
 export const sealedLantern = (s: Sealed, target: number) => s.seat.lantern(s.toChain(target))
 

@@ -40,7 +40,8 @@ async function playSealed(seed: number) {
       g.chainVerdict = r.banished
       g.vote(target)
       phases++
-      assert.deepEqual(g.players.map(p => p.alive), await aliveOnChain(t), `after slate ${g.day}`)
+      // a guest struck by day (dagger or poison) falls in the castle at once; the contract makes it official tonight
+      assert.deepEqual(g.players.map(p => p.alive || ((p.out?.how === 'stabbed' || p.out?.how === 'poisoned') && p.out.day === g.day)), await aliveOnChain(t), `after slate ${g.day}: ${g.players.filter(p => p.out).map(p => `${p.id} ${p.out!.how} d${p.out!.day}`).join(', ')}`)
       assert.equal(r.over, g.phase === 'end' ? g.winner : 'none')
     } else if (g.phase === 'night') {
       const victim = g.needsYourKill() ? g.alive.find(p => !p.traitor)!.id : undefined

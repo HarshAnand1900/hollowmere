@@ -3,7 +3,7 @@
 import { ethers } from 'ethers'
 import ABI from './chain/Hollowmere.abi.json' with { type: 'json' }
 import { fheFor, NONE, type ChainInfo } from './chain/client.ts'
-import { shell } from './judge.ts'
+import { shell } from './pages.ts'
 import { ico } from './icons.ts'
 
 export type Check = { ok: boolean | null; text: string; tx?: string } // ok null: not checkable (yet)
@@ -109,11 +109,24 @@ export function checkRoles(roles: boolean[], hollowCount: number, verdicts: Verd
 const scan = 'https://sepolia.etherscan.io', esc = (s: unknown) => String(s).replace(/</g, '&lt;')
 const proofA = (tx?: string) => tx ? `<a class="vtx" href="${scan}/tx/${tx}" target="_blank" rel="noopener">proof ↗</a>` : ''
 const mark = (ok: boolean | null) => `<i class="vmk ${ok === true ? 'ok' : ok === false ? 'no' : 'na'}">${ok === true ? '✓' : ok === false ? '✗' : '·'}</i>`
-/** Loading: the note, and a bar that follows any percentage in it. */
+/** How far one contract's read has got, from its note: blocks 0–50%, games 50–100%. */
+const frac = (s: string) => { const g = /\((\d+) of (\d+)\)/.exec(s), r = /(\d+)%/.exec(s)
+  return g ? .5 + .5 * (Number(g[1]) - 1) / Number(g[2]) : r ? .02 + .48 * Number(r[1]) / 100 : /KMS/.test(s) ? .85 : .01 }
+/** Loading: a flickering candle, the live note, percent, a ticking clock and a log of the steps already done, so it never looks stuck. */
 const loading = (main: HTMLElement) => {
-  main.insertAdjacentHTML('beforeend', `<div class="vload"><p class="vnote">Starting…</p><div class="vprog"><i></i></div></div>`)
-  return (s: string) => { const n = main.querySelector('.vnote'), b = main.querySelector<HTMLElement>('.vprog i'), m = /(\d+)%/.exec(s)
-    if (n) n.textContent = s; if (b && m) b.style.width = m[1] + '%' }
+  main.insertAdjacentHTML('beforeend', `<div class="vload"><div class="vloadhd"><span class="vspin">${ico('candle', 32)}</span>
+    <div><p class="vnote">Connecting to Sepolia…</p><small><b class="vpct">0%</b> · <em class="vtime">0s</em> · reading straight from the chain, nothing cached</small></div></div>
+    <div class="vprog"><i></i></div><ul class="vlog"></ul></div>`)
+  const t0 = Date.now(), tick = setInterval(() => { const e = main.querySelector('.vtime'); if (!e) return clearInterval(tick); e.textContent = `${Math.round((Date.now() - t0) / 1000)}s` }, 1000)
+  let last = '', top = 0
+  return (s: string, part = 0, parts = 1) => {
+    const flat = (x: string) => x.replace(/\d+/g, '#')
+    if (last && (flat(last) !== flat(s) || / of \d+/.test(last))) { const ul = main.querySelector('.vlog')
+      ul?.insertAdjacentHTML('afterbegin', `<li>✓ ${last.replace(/…$/, '').replace(/^Checking/, 'Checked')}</li>`); while (ul && ul.children.length > 5) ul.lastElementChild!.remove() }
+    last = s
+    const pct = top = Math.max(top, Math.round(100 * (part + frac(s)) / parts)), n = main.querySelector('.vnote'), b = main.querySelector<HTMLElement>('.vprog i'), k = main.querySelector('.vpct')
+    if (n) n.textContent = s; if (b) b.style.width = `${Math.max(3, pct)}%`; if (k) k.textContent = `${pct}%`
+  }
 }
 const steps = `<div class="vsteps">
   <div><b>1</b><span><em>Read</em> the contract’s events from a public Sepolia RPC. No wallet, no game server.</span></div>
@@ -121,15 +134,27 @@ const steps = `<div class="vsteps">
   <div><b>3</b><span><em>Replay</em>: for ended games the KMS decrypts every role, and each banishment and the winner are checked against them.</span></div></div>`
 const foot = (addr: string, cmd: string) => `<p class="sub vfoot">Contract <a href="${scan}/address/${addr}" target="_blank" rel="noopener">${addr}</a>${new URLSearchParams(location.search).get('c') ? ' (an earlier deploy)' : ' (source verified on Etherscan)'}. Same check from a terminal: <code>node --experimental-strip-types tools/verify.ts ${cmd}</code></p>`
 
+type Note = (s: string, part?: number, parts?: number) => void
+/** Each URL's check runs once per visit: going back to a page shows its result at once, and a page left mid-load keeps loading. */
+const built = new Map<string, Promise<string>>(), tells = new Map<string, Note>()
+async function page(kind: 'proof' | 'verify', head: string, fail: string, make: (note: Note) => Promise<string>) {
+  const key = location.search, main = shell(kind, head)
+  tells.set(key, loading(main))
+  let p = built.get(key)
+  if (!p) { p = make((s, i, n) => tells.get(key)?.(s, i, n)); built.set(key, p); p.catch(() => built.delete(key)) }
+  const put = (html: string) => { if (main.isConnected) main.querySelector('.vload')!.outerHTML = html }
+  try { put(await p) } catch (e) { put(`<p class="vres no">${fail}: ${esc(String((e as Error).message ?? e).slice(0, 200))}</p>`) }
+  main.querySelector('.vmore')?.addEventListener('click', e => { main.querySelector('.vgames')!.classList.add('all'); (e.target as HTMLElement).remove() })
+}
+
 /** ?verify=<id>: one game, line by line. */
-export async function showVerify(id: number) {
-  const main = shell('verify', `<p class="kicker">— THE PUBLIC RECORD</p><h1>Game #${id}</h1>`), note = loading(main)
-  try {
+export function showVerify(id: number) {
+  return page('verify', `<a class="vback" href="/?proof">← EVERY GAME</a><p class="kicker">— THE PUBLIC RECORD</p><h1>Game #${id}</h1>`, 'Could not verify', async note => {
     const info = await chainInfo(new URLSearchParams(location.search).get('c'))
     const r = await verifyGame(info, id, note)
     const bad = r.checks.some(k => k.ok === false), seats = Array.from({ length: r.n }, (_, i) => r.roles ? (r.roles[i] ? 'h' : 'k') : 's')
     const gone = new Map(r.verdicts.filter(v => v.seat !== NONE).map(v => [v.seat, v.kind]))
-    main.querySelector('.vload')!.outerHTML = `
+    return `
       <p class="vres ${bad ? 'no' : r.roles ? 'ok' : 'na'}">${bad ? '✗ A CHECK FAILED' : r.roles ? '✓ EVERY CHECK PASSED' : '✓ VERDICTS PROVEN · ROLES STILL SEALED'}</p>
       <div class="vstats"><div><b>${r.n}</b><span>SEATS</span></div><div><b>${r.hollowCount}</b><span>HOLLOW DEALT</span></div><div><b>${r.verdicts.length}</b><span>VERDICTS PROVEN</span></div>
         <div class="${r.winner === 'hollow' ? 'red' : r.winner ? 'gold' : ''}"><b>${r.winner ? r.winner.toUpperCase() : '—'}</b><span>${r.winner ? 'WON ON CHAIN' : 'NOT ENDED ON CHAIN'}</span></div></div>
@@ -138,18 +163,16 @@ export async function showVerify(id: number) {
       <h2 class="vh">EVERY CHECK</h2>
       <ol class="vline">${r.checks.map(k => `<li class="${k.ok === true ? 'ok' : k.ok === false ? 'no' : 'na'}">${mark(k.ok)}<span>${k.text}</span>${proofA(k.tx)}</li>`).join('')}</ol>
       <h2 class="vh">HOW IT IS CHECKED</h2>${steps}${foot(info.hollowmere, String(id))}`
-  } catch (e) {
-    main.querySelector('.vload')!.outerHTML = `<p class="vres no">Could not verify: ${esc(String((e as Error).message ?? e).slice(0, 200))}</p>`
-  }
+  })
 }
 
 /** ?proof: every game on the contract at once. */
-export async function showProof() {
-  const main = shell('proof', `<p class="kicker">— THE PUBLIC RECORD</p><h1>Every game, proven.</h1>
-    <p class="sub">Every game this contract has dealt, re-checked right now in your browser.</p>${steps}`), note = loading(main)
-  try {
+export function showProof() {
+  return page('proof', `<p class="kicker">— THE PUBLIC RECORD</p><h1>Every game, proven.</h1>
+    <p class="sub">Every game this contract has dealt, re-checked in your browser when this page opens.</p>${steps}`, 'Could not read the games', async note => {
     const info = await chainInfo(null), all: (Report & { c: string })[] = []
-    for (const x of contracts(info)) all.push(...(await verifyAll(x, note)).map(r => ({ ...r, c: x.hollowmere })).reverse()) // newest contract, newest game first
+    const cs = contracts(info)
+    for (const [i, x] of cs.entries()) all.push(...(await verifyAll(x, s => note(`${cs.length > 1 ? `Contract ${i + 1} of ${cs.length}: ` : ''}${s}`, i, cs.length))).map(r => ({ ...r, c: x.hollowmere })).reverse()) // newest contract, newest game first
     const ended = all.filter(r => r.roles), verdicts = all.reduce((a, r) => a + r.verdicts.length, 0), bad = all.filter(r => r.checks.some(k => k.ok === false))
     const card = (r: Report & { c: string }) => { const fail = r.checks.some(k => k.ok === false), old = r.c !== info.hollowmere
       return `<a class="vgame ${fail ? 'no' : r.roles ? 'ok' : 'na'}${r.verdicts.length ? '' : ' empty'}" href="/?verify=${r.id}${old ? `&c=${r.c}` : ''}">
@@ -157,14 +180,11 @@ export async function showProof() {
         <p>${r.n} seats · ${r.hollowCount} Hollow${old ? ' · <em>earlier contract</em>' : ''}</p>
         <div class="vpips">${r.verdicts.map(v => `<i class="${v.kind}${v.seat === NONE ? ' none' : ''}" title="${v.kind === 'day' ? 'Day' : 'Night'} ${v.day}"></i>`).join('') || '<small>no verdicts yet</small>'}</div>
         <footer class="${r.winner === 'hollow' ? 'red' : r.winner ? 'gold' : ''}">${fail ? 'A CHECK FAILED' : r.winner ? `${r.winner.toUpperCase()} WON` : 'SEALED'}</footer></a>` }
-    main.querySelector('.vload')!.outerHTML = `
+    return `
       <div class="vstats"><div><b>${all.length}</b><span>GAMES</span></div><div><b>${verdicts}</b><span>VERDICTS PROVEN</span></div>
         <div><b>${ended.length}</b><span>ENDED AND REPLAYED</span></div><div class="${bad.length ? 'red' : 'ok'}"><b>${bad.length}</b><span>MISMATCH${bad.length === 1 ? '' : 'ES'}</span></div></div>
       <p class="sub">${ico('seal', 12)} <b>SEALED</b> means the contract has not ended that game (still running, or the castle’s task bar won it off chain), so its roles stay encrypted. Squares: <i class="vkey day"></i> day verdict, <i class="vkey night"></i> night verdict, hollow when nobody fell.</p>
       <div class="vgames">${all.map(card).join('')}</div>
       ${all.some(r => !r.verdicts.length) ? `<button class="vghost vmore">SHOW ${all.filter(r => !r.verdicts.length).length} GAMES LEFT BEFORE A VERDICT</button>` : ''}${foot(info.hollowmere, 'all')}`
-    main.querySelector('.vmore')?.addEventListener('click', e => { main.querySelector('.vgames')!.classList.add('all'); (e.target as HTMLElement).remove() })
-  } catch (e) {
-    main.querySelector('.vload')!.outerHTML = `<p class="vres no">Could not read the games: ${esc(String((e as Error).message ?? e).slice(0, 200))}</p>`
-  }
+  })
 }

@@ -1,22 +1,12 @@
-/** ?judge: one page that walks a judge through a sealed game, what each step proves, and where to check it.
- *  Also the shared shell of the public pages (?judge, ?proof, ?verify), so they look like the castle. No chain code here. */
+/** ?judge: one page that walks a judge through a sealed game, what each step proves, and where to check it. */
 import { ico } from './icons.ts'
+import { shell } from './pages.ts'
 
-export function shell(on: 'judge' | 'proof' | 'verify', body: string) {
-  const el = document.createElement('div'); el.className = 'verify'
-  const tab = (k: string, href: string, t: string) => `<a href="${href}" class="${on === k ? 'on' : ''}">${t}</a>`
-  el.innerHTML = `<header class="vbar"><a class="vlogo" href="/">${ico('candle', 16)} HOLLOWMERE</a>
-    <nav>${tab('judge', '/?judge', 'JUDGE GUIDE')}${tab('proof', '/?proof', 'EVERY GAME')}<a class="btn" href="/">PLAY</a></nav></header>
-    <main class="vbox">${body}</main>`
-  document.body.appendChild(el)
-  return el.querySelector('main')!
-}
-
-const CONTRACT = '0xF22c596cF4D150dcbdc0E211E10031B854A6984E', REPO = 'https://github.com/HarshAnand1900/hollowmere'
+const CONTRACT = '0xd148b5f967FA9A15726dbf541d2dfcC3267028E2', REPO = 'https://github.com/HarshAnand1900/hollowmere'
 const code = (f: string) => `<code>${f}</code>`
 /** [title, what you do, what the contract does, look for, picture, icon] */
 const FLOW: [string, string, string, string, string, string][] = [
-  ['Enter the castle', 'Open the site, press ENTER THE CASTLE, choose <b>Alone, with the house</b>, then <b>Quick play</b>, pick a guest, TAKE YOUR SEAT.',
+  ['Enter the castle', 'Open the site, press ENTER THE CASTLE, choose <b>QUICK PLAY</b>, pick a guest and take your seat. (To play with friends: sign in, HOST A TABLE, share the code.)',
     `A wallet is made and funded in your tab (nothing to install). ${code('createGame')} seats you and the bots, one wallet each.`,
     'The “sealing” screen: about a minute while Sepolia takes the deal. The Steward gives a short tour meanwhile.', 'landing', 'seal'],
   ['Open your letter', 'Click the wax seal.',
@@ -24,7 +14,7 @@ const FLOW: [string, string, string, string, string, string][] = [
     'Keeper or Hollow. A Hollow’s letter also names their partners, read from an encrypted mask.', 'letter', 'letter'],
   ['Work the day', 'Walk four floors (WASD, E to use, G walks you to your next task). Play room tasks; grab silver; buy from the Steward.',
     `A good task score asks ${code('searchRoom')} for a relic at public odds. The roll is encrypted randomness, written for your key only.`,
-    'A relic drop (Vote Seal, Ward, Lantern…). The Lantern and the Séance ask the contract encrypted questions; only you read the answer.', 'relic', 'chest'],
+    'A relic drop (Vote Seal, Ward, Lantern…). The Lantern and the Séance ask the contract encrypted questions; only you read the answer. Your silver is <b>cSILVER, an ERC-7984 confidential token</b>: minted to your wallet with each day move, and the shop takes its price under encryption (Items drawer, “cSILVER in your wallet”).', 'relic', 'chest'],
   ['Watch the halls', 'Three bells a day mark who stood where. A Hollow can stab unseen (K), poison, bar doors or flood the castle.',
     'Nothing here touches the chain: it is the evidence you argue from at the table.',
     'The Bell Board, hatch sightings, candles going missing.', 'stab', 'eye'],
@@ -49,7 +39,7 @@ export function showJudge() {
       <h1>Hollowmere in ten minutes.</h1>
       <p class="vlead">A castle social-deduction game where every secret lives on chain under <b class="gold">Zama FHE</b>: the deal, every vote and every night move.
         The contract decides who is banished and who dies <b>without ever seeing a role or a vote</b>, and every decision comes with a KMS proof anyone can check.</p>
-      <div class="vcta"><a class="btn" href="/">PLAY A SEALED GAME</a><a class="vghost" href="/?proof">CHECK EVERY GAME ↗</a><a class="vghost" href="${REPO}" target="_blank" rel="noopener">SOURCE ↗</a></div>
+      <div class="vcta"><a class="btn" href="/">PLAY A SEALED GAME</a><a class="vghost" href="/?guide">HOW TO PLAY</a><a class="vghost" href="/?proof">CHECK EVERY GAME ↗</a><a class="vghost" href="${REPO}" target="_blank" rel="noopener">SOURCE ↗</a></div>
       <p class="sub">No wallet, no faucet: the tab makes one and funds it. Bots fill empty seats, so one judge can play alone. Desktop with a keyboard is best.</p></section>
 
     <section><h2 class="vh">${ico('clock', 16)} SHORT ON TIME?</h2>
@@ -67,6 +57,7 @@ export function showJudge() {
         <tr><td>Night blade, candles, Wards</td><td>encrypted inputs</td><td>nobody</td><td>only who died, or that the door held</td></tr>
         <tr><td>Relics, Lantern, Séance</td><td>encrypted results</td><td>the player who asked</td><td>nothing</td></tr>
         <tr><td>Red letter (recruit)</td><td>encrypted flag</td><td>the one who got it</td><td>nothing</td></tr>
+        <tr><td>Your silver</td><td><b class="gold">cSILVER, an ERC-7984 token</b></td><td>you, with your key</td><td>nothing: the shop burns its price under encryption</td></tr>
       </tbody></table></section>
 
     <section><h2 class="vh">${ico('map', 16)} ONE GAME, STEP BY STEP</h2>

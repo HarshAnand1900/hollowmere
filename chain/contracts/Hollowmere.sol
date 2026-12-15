@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {FHE, ebool, euint8, euint16, externalEbool, externalEuint8, externalEuint16} from "@fhevm/solidity/lib/FHE.sol";
+import {FHE, ebool, euint8, euint16, euint64, externalEbool, externalEuint8, externalEuint16} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+import {HollowmereSilver} from "./HollowmereSilver.sol";
 
 /// @title Hollowmere: a social-deduction game whose secrets live encrypted on chain.
 /// @notice Every role, slate, night blade, botch, candle and red letter is an FHE ciphertext.
@@ -51,7 +52,6 @@ contract Hollowmere is ZamaEthereumConfig {
         euint8[MAX_SEATS] lit; // your last Lantern reading: 0 no Lantern in your pocket, 1 a Keeper, 2 Hollow
         euint8[MAX_SEATS] spirit; // your Séance answer: 0 refused (not 1-3 guests), 1 none of them Hollow, 2 at least one
         uint8[MAX_SEATS] searches; // searches today (public: everyone searches, Hollow too)
-        euint16[MAX_SEATS] purse; // your coins, readable by you alone
         euint8[MAX_SEATS] bag; // what you bought (item bits), readable by you alone
         euint8 arms; // daggers and poisons the Hollow hold between them (a kill by day spends one)
         euint8[4] stock; // the Steward's shelf: shields, antidotes, daggers, poisons left. Nobody can count it down to a buyer
@@ -71,7 +71,15 @@ contract Hollowmere is ZamaEthereumConfig {
     uint8 public constant ANTIDOTE = 2;
     uint8 public constant DAGGER = 4;
     uint8 public constant POISON = 8;
-    function price(uint8 k) public pure returns (uint16) { return [uint16(20), 15, 40, 30][k]; }
+    /// @notice The Steward's prices in cSILVER, the same as the castle's (SHIELD_COST .. POISON_COST in the engine).
+    function price(uint8 k) public pure returns (uint64) { return [uint64(20), 20, 25, 20][k]; }
+    /// @notice Most silver one seat can bank in a day. The engine's busiest simulated day is 60; this stops a dishonest tab
+    ///         from minting freely while leaving room for a human who sweeps the castle.
+    uint16 public constant EARN_CAP = 250;
+    /// @notice The castle's coins: an ERC-7984 confidential token. The game mints each day's silver and takes the shop's price.
+    HollowmereSilver public immutable silver;
+
+    constructor(HollowmereSilver silver_) { silver = silver_; }
     function shelf(uint8 k) public pure returns (uint8) { return [uint8(3), 2, 1, 1][k]; }
     /// @notice Public odds: a room task scored s (0 failed .. 3 perfect) finds a relic with chance RELIC_ODDS[s]/256.
     ///         Each kind is equally likely. Anyone can check these; only the finder learns the result.
@@ -136,10 +144,7 @@ contract Hollowmere is ZamaEthereumConfig {
         G.arms = FHE.asEuint8(0);
         FHE.allowThis(G.arms);
         for (uint8 i = 0; i < n; i++) {
-            G.purse[i] = FHE.asEuint16(0);
             G.bag[i] = FHE.asEuint8(0);
-            FHE.allowThis(G.purse[i]);
-            FHE.allow(G.purse[i], seats[i]);
             FHE.allowThis(G.bag[i]);
             FHE.allow(G.bag[i], seats[i]);
         }
@@ -243,34 +248,62 @@ contract Hollowmere is ZamaEthereumConfig {
         _shop(G, me, earned, order, proof);
     }
 
-    /// @dev Under encryption: add today's coins, buy each ordered item you can afford, that is in stock, that you don't
-    ///      hold yet (a dagger or poison only if you are Hollow; a Keeper's order for one buys nothing and costs nothing),
-    ///      then drop what you used up. Nobody, the buyer's neighbours included, sees the purse, the bag or the shelf.
+    /// @dev Under encryption: mint today's silver (capped) to the seat's wallet as cSILVER, price the order (each item
+    ///      ordered, in stock, not held yet; a dagger or poison only if you are Hollow, so a Keeper's order for one costs
+    ///      nothing), take that price from the wallet in one ERC-7984 burn, and fill the order only if it was paid in full.
+    ///      Then drop what you used up. Nobody, the buyer's neighbours included, sees the balance, the bag or the shelf.
+    /// @dev Item k is ordered, in stock and not held yet; a dagger or poison only for a Hollow.
+    function _wants(Game storage G, uint8 me, euint8 o, uint8 k) private returns (ebool w) {
+        uint8 bit = uint8(1) << k;
+        w = FHE.and(FHE.and(FHE.ne(FHE.and(o, bit), 0), FHE.eq(FHE.and(G.bag[me], bit), 0)), FHE.gt(G.stock[k], 0));
+        if (bit >= DAGGER) w = FHE.and(w, G.hollow[me]);
+    }
+
+    /// @dev Under encryption: mint today's silver (capped) to the seat's wallet as cSILVER, price the order (each item
+    ///      ordered, in stock, not held yet; a dagger or poison only if you are Hollow, so a Keeper's order for one costs
+    ///      nothing), take that price from the wallet in one ERC-7984 burn, and fill the order only if it was paid in full.
+    ///      Then drop what you used up. Nobody, the buyer's neighbours included, sees the balance, the bag or the shelf.
     function _shop(Game storage G, uint8 me, externalEuint16 earned, externalEuint8 order, bytes calldata proof) private {
-        euint16 p = FHE.add(G.purse[me], FHE.fromExternal(earned, proof));
+        _bank(G.seat[me], FHE.fromExternal(earned, proof));
         euint8 o = FHE.fromExternal(order, proof);
+        (ebool[4] memory w, euint64 cost) = _price(G, me, o);
+        FHE.allowTransient(cost, address(silver));
+        _fill(G, me, w, FHE.eq(silver.spend(G.seat[me], cost), cost));
+        euint8 bag = FHE.and(G.bag[me], FHE.not(FHE.shr(o, 4))); // bookkeeping for your own view: the night already spent a blade from arms
+        G.bag[me] = bag;
+        FHE.allowThis(bag);
+        FHE.allow(bag, G.seat[me]);
+    }
+
+    /// @dev Today's silver, capped, minted to the seat's wallet.
+    function _bank(address who, euint16 earned) private {
+        euint64 e = FHE.asEuint64(FHE.min(earned, EARN_CAP));
+        FHE.allowTransient(e, address(silver));
+        silver.mint(who, e);
+    }
+
+    /// @dev What the order can buy (each item wanted) and its total price.
+    function _price(Game storage G, uint8 me, euint8 o) private returns (ebool[4] memory w, euint64 cost) {
+        cost = FHE.asEuint64(0);
+        for (uint8 k = 0; k < 4; k++) {
+            w[k] = _wants(G, me, o, k);
+            cost = FHE.add(cost, FHE.select(w[k], FHE.asEuint64(price(k)), FHE.asEuint64(0)));
+        }
+    }
+
+    /// @dev Hand over what was paid for: off the shelf, into the bag, and a dagger or poison into the Hollow's arms.
+    function _fill(Game storage G, uint8 me, ebool[4] memory w, ebool paid) private {
         euint8 bag = G.bag[me];
         for (uint8 k = 0; k < 4; k++) {
             uint8 bit = uint8(1) << k;
-            ebool w = FHE.and(FHE.ne(FHE.and(o, bit), 0), FHE.eq(FHE.and(bag, bit), 0));
-            w = FHE.and(FHE.and(w, FHE.gt(G.stock[k], 0)), FHE.ge(p, price(k)));
-            if (bit >= DAGGER) {
-                w = FHE.and(w, G.hollow[me]);
-                G.arms = FHE.add(G.arms, FHE.asEuint8(w));
-            }
-            p = FHE.select(w, FHE.sub(p, price(k)), p);
-            G.stock[k] = FHE.select(w, FHE.sub(G.stock[k], 1), G.stock[k]);
-            bag = FHE.or(bag, FHE.select(w, FHE.asEuint8(bit), FHE.asEuint8(0)));
+            ebool got = FHE.and(w[k], paid);
+            if (bit >= DAGGER) G.arms = FHE.add(G.arms, FHE.asEuint8(got));
+            G.stock[k] = FHE.select(got, FHE.sub(G.stock[k], 1), G.stock[k]);
+            bag = FHE.or(bag, FHE.select(got, FHE.asEuint8(bit), FHE.asEuint8(0)));
             FHE.allowThis(G.stock[k]);
         }
-        bag = FHE.and(bag, FHE.not(FHE.shr(o, 4))); // bookkeeping for your own view: the night already spent a blade from arms
         FHE.allowThis(G.arms);
-        G.purse[me] = p;
         G.bag[me] = bag;
-        FHE.allowThis(p);
-        FHE.allow(p, G.seat[me]);
-        FHE.allowThis(bag);
-        FHE.allow(bag, G.seat[me]);
     }
 
     function _day(
@@ -691,7 +724,6 @@ contract Hollowmere is ZamaEthereumConfig {
     function foundHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].found[seat]; }
     function spiritHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].spirit[seat]; }
     function litHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].lit[seat]; }
-    function purseHandle(uint256 id, uint8 seat) external view returns (euint16) { return g[id].purse[seat]; }
     function bagHandle(uint256 id, uint8 seat) external view returns (euint8) { return g[id].bag[seat]; }
     function pendingHandles(uint256 id) external view returns (bytes32[] memory) { return g[id].pending; }
 }

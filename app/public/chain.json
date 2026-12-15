@@ -2,10 +2,15 @@
   "network": "sepolia",
   "chainId": 11155111,
   "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
-  "hollowmere": "0xF22c596cF4D150dcbdc0E211E10031B854A6984E",
+  "hollowmere": "0xd148b5f967FA9A15726dbf541d2dfcC3267028E2",
+  "silver": "0xc26a46a58D736fF73bb409Aa48979F17e800C260",
   "fhevm": null,
-  "deployedAt": "2026-12-14T15:04:05.292Z",
+  "deployedAt": "2026-12-15T01:38:30.075Z",
   "earlier": [
+    {
+      "hollowmere": "0xF22c596cF4D150dcbdc0E211E10031B854A6984E",
+      "deployedAt": "2026-12-14T15:04:05.292Z"
+    },
     {
       "hollowmere": "0xF169C618A5F511363B1c6e49890EA02EAe6D36f3",
       "deployedAt": "2026-12-14T08:43:38.340Z"

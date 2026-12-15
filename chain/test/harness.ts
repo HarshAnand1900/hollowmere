@@ -1,7 +1,15 @@
 import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { ethers, fhevm } from "hardhat";
 import { FhevmType } from "@fhevm/hardhat-plugin";
-import { Hollowmere, Hollowmere__factory } from "../types";
+import { Hollowmere, Hollowmere__factory, HollowmereSilver } from "../types";
+
+/** The token, then the game pointed at it, then the token locked to the game: the same order as scripts/deploy.ts. */
+export async function deployGame() {
+  const silver = (await (await ethers.getContractFactory("HollowmereSilver")).deploy()) as unknown as HollowmereSilver;
+  const c = (await ((await ethers.getContractFactory("Hollowmere")) as Hollowmere__factory).deploy(await silver.getAddress())) as Hollowmere;
+  await (await silver.setGame(await c.getAddress())).wait();
+  return { c, silver };
+}
 
 export const NONE = 255;
 export type DayMove = { botch?: boolean; candles?: number; slate?: number; join?: boolean; earned?: number; order?: number };
@@ -14,6 +22,7 @@ export class Table {
   /** Bot runner mode: seat 1's wallet operates seats 1..n-1 with ONE encrypted input (one proof) per phase; seat 0 is the human. */
   batched = false;
   depth: Record<string, number> = {};
+  silver!: HollowmereSilver;
   constructor(
     public c: Hollowmere,
     public addr: string,
@@ -23,8 +32,9 @@ export class Table {
 
   static async open(n = 9, k = 2, candleNeed = 2, candleCap = 3, phaseSecs = 600) {
     const s = await ethers.getSigners();
-    const c = (await ((await ethers.getContractFactory("Hollowmere")) as Hollowmere__factory).deploy()) as Hollowmere;
+    const { c, silver } = await deployGame();
     const t = new Table(c, await c.getAddress(), s.slice(1, n + 1), s[n + 1]);
+    t.silver = silver;
     await t.create(k, candleNeed, candleCap, phaseSecs);
     return t;
   }
@@ -108,7 +118,10 @@ export class Table {
     this.track("searchRoom", await (await this.c.connect(this.seats[i]).searchRoom(this.id, score)).wait());
     return this.found(i);
   }
-  async purse(i: number) { return Number(await fhevm.userDecryptEuint(FhevmType.euint16, await this.c.purseHandle(this.id, i), this.addr, this.seats[i])); }
+  /** Seat i's cSILVER (ERC-7984) balance, read with i's key. */
+  async purse(i: number) {
+    return Number(await fhevm.userDecryptEuint(FhevmType.euint64, await this.silver.confidentialBalanceOf(this.seats[i].address), await this.silver.getAddress(), this.seats[i]));
+  }
   async bag(i: number) { return Number(await fhevm.userDecryptEuint(FhevmType.euint8, await this.c.bagHandle(this.id, i), this.addr, this.seats[i])); }
   async found(i: number, as = this.seats[i]) {
     return Number(await fhevm.userDecryptEuint(FhevmType.euint8, await this.c.foundHandle(this.id, i), this.addr, as));

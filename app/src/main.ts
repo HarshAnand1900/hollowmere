@@ -4,7 +4,7 @@ import {
   ROOM_FLOOR, mulberry32, type Room, type Player, type Finding, type MissionResult, type NightOpts, FLOOD_AT, FLOOD_COST, FLOOD_SECS, type FloodStation,
   BIT, BELLS,
 } from './engine.ts'
-import { openSealed, joinSealed, tabWallet, myDay, myNight, sealedDawn, sealedDay, sealedNight, sealedChronicle, sealedSearch, sealedRelic, sealedLantern, sealedSeance, chainInfo, useAccountKey, type Sealed } from './chain/table.ts'
+import { openSealed, joinSealed, tabWallet, myDay, myNight, sealedDawn, sealedDay, sealedNight, sealedChronicle, sealedSearch, sealedRelic, sealedLantern, sealedSeance, sealedSilver, chainInfo, useAccountKey, type Sealed } from './chain/table.ts'
 import type { NightMove } from './chain/client.ts'
 import { Scene } from './scene.ts'
 import { ROOM_GAMES, mount, type Game as RoomGame } from './games.ts'
@@ -12,6 +12,7 @@ import { ROOM, LINKS, T, FW, findPath, randomPointIn, solidAt, areaAt, lineOfSig
 import { startMusic, toggleMusic, musicMuted, musicMood, resumeMusic, musicVolume, setMusicVolume, chime } from './music.ts'
 import { DIARY, ROOM_MOOD, STORIES, TAROT } from './lore.ts'
 import { ico } from './icons.ts'
+import { isPage, route } from './pages.ts'
 import { castle, tableArt, roundArt, type Anchors } from './castle.ts'
 import { sprite, LOOKS, SKIN_OF } from './sprites.ts'
 import { voice } from './voice.ts'
@@ -47,6 +48,7 @@ const shuffled = <T,>(a: T[]) => a.map(v => [Math.random(), v] as const).sort((x
 let taskList: Room[] = [] // today's task list (your torches' worth of rooms); the gold arrow follows it
 let sealedOn = true, sealedT: Sealed | null = null, sealedTruth: boolean[] | null = null
 const sealedLog: string[] = []
+let chainSilver: number | null = null // your cSILVER (ERC-7984) balance, read with your key after each day lands
 /** The sealed game's paper trail, for the Chronicle: each proof's transaction, and each night's moves as sent. */
 const proofTx = new Map<string, string>(), proofs = new Map<string, 'sealing' | 'ok' | 'fail'>(), nightsSent = new Map<number, Record<number, NightMove>>()
 const explorer = () => chainMeta?.network === 'sepolia' ? 'https://sepolia.etherscan.io' : null
@@ -99,10 +101,7 @@ const sealTrack = (what: 'slates' | 'night') => { sealing = { what, done: [], t0
 type Mp = { code: string; host: boolean; seat: number; net: Net; peers: Map<string, number>; hostId?: string }
 let mp: Mp | null = null
 /** Who plays tonight: alone with bots, hosting friends, or joining a friend's room. */
-const verifyId = new URLSearchParams(location.search).get('verify') // ?verify=<gameId>: the public check page, over the castle
-if (verifyId && /^\d+$/.test(verifyId)) void import('./verify.ts').then(m => m.showVerify(Number(verifyId)))
-if (new URLSearchParams(location.search).has('proof')) void import('./verify.ts').then(m => m.showProof()) // ?proof: every game on the contract, checked
-if (new URLSearchParams(location.search).has('judge')) void import('./judge.ts').then(m => m.showJudge()) // ?judge: the walkthrough for judges
+if (isPage()) { document.body.classList.add('pub'); void route() } // ?judge ?guide ?proof ?verify=ID: the public pages, over the castle
 let party: 'solo' | 'host' | 'join' = 'solo', partyCode = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? ''
 const friendAddr = new Map<number, string>() // host: each friend's seat -> their wallet address (their key stays in their tab)
 let rolesIn: (() => void) | null = null // host: wakes when a friend's decrypted letter arrives
@@ -1516,7 +1515,7 @@ async function enterSealed() {
   pre = null
   sealing = { what: 'table', done: [], t0: Date.now(), notes }; startTour(); render()
   try {
-    wardRelic = false; proof = null; dayProof = chainQ = Promise.resolve(); chronicling = false; proofTx.clear(); proofs.clear(); nightsSent.clear()
+    wardRelic = false; proof = null; dayProof = chainQ = Promise.resolve(); chronicling = false; proofTx.clear(); chainSilver = null; proofs.clear(); nightsSent.clear()
     const friends = new Map([...friendAddr].filter(([s]) => g.humans.includes(s)))
     if (mp?.host && friends.size < g.humans.length - 1) throw new Error('a friend’s wallet hasn’t arrived yet')
     const open = () => openSealed(g.seats, g.hollowCount, g.candleNeed, n => notes.push(n), playMode === 'own' ? ownSigner ?? undefined : undefined, friends)
@@ -1569,6 +1568,7 @@ function slateGo(target: number | null) {
     if (t !== sealedT) return
     if (r.banished !== want()) { proof = { day, state: 'fail' }; proofs.set(`d${day}`, 'fail'); sheet = { k: 'halt', why: `The contract banished ${r.banished === null ? 'nobody' : g.players[r.banished].name}, but the castle counted ${out ? out.name : 'nobody'}.` }; return render() }
     proof = { day, state: 'ok' }; proofs.set(`d${day}`, 'ok'); if (r.tx) proofTx.set(`d${day}`, r.tx)
+    if (sealedT) void sealedSilver(sealedT).then(n => { chainSilver = n; render() }).catch(() => {}) // the day's silver is minted with the slates
     sealedLog.push(`Day ${day}: the contract counted every slate under encryption, and Zama’s KMS proved the same verdict the castle showed.`)
     render()
   }, e => { if (t !== sealedT) return; proof = { day, state: 'fail' }; proofs.set(`d${day}`, 'fail'); (console.warn(e), toast('The chain didn’t confirm this one. The game goes on; the seal chip shows it unproven.')); render() })
@@ -2009,7 +2009,8 @@ function renderDrawer() {
     return `<button class="guest" data-guest="${p.id}">${token(p)}<span>${esc(p.name)}</span>
       <small>${p.out ? `✝ ${p.out.how} d${p.out.day} · ${known}` : partner || (n ? `${n} clue${n > 1 ? 's' : ''}` : '')}</small><em>${MARK[marks.get(p.id) ?? 0]}</em></button>`
   }).join('')
-  if (drawerTab === 'items') body = [
+  const silverRow = sealedT && chainMeta?.silver ? `<div class="item">${ico('coin', 24)}<div><b>cSILVER in your wallet: ${chainSilver ?? '…'}</b><p>Your silver is an ERC-7984 confidential token: each day’s silver is minted to your wallet and the shop takes its price from it, under encryption. Only your key can read the balance. It updates after each Round Table.${explorer() ? ` <a class="gold" href="${explorer()}/token/${chainMeta.silver}" target="_blank" rel="noopener">token ↗</a>` : ''}</p></div></div>` : ''
+  if (drawerTab === 'items') body = silverRow + [
     ['shield', 'Shield', y.shield, 'Works by itself: turns one blade, a dagger by day or the ritual by night, then breaks.'],
     ['cup', 'Antidote', g.items.antidote, 'Works by itself: the first poisoned station you work can’t kill you.'],
     ...(y.traitor ? [['dagger', 'Dagger', !!g.items.dagger, 'Stand beside a lone guest and press K (or tap STAB). Once a day, unseen.'],
@@ -2133,7 +2134,7 @@ function sealingHTML(w: NonNullable<typeof sealing>) {
     ${clockLine}`
 }
 
-let chainMeta: { hollowmere?: string; network?: string } | null = null
+let chainMeta: { hollowmere?: string; silver?: string; network?: string } | null = null
 void chainInfo().then(i => { chainMeta = i as typeof chainMeta; render() })
 /** The invitation, unfolded after its seal cracks: the one choice that changes the game, then TAKE YOUR SEAT. */
 function setupHTML() {
@@ -2430,13 +2431,14 @@ function titleHTML(panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) 
         : `<p class="tsign"><span>Quick play as a guest, sign in with Google, or connect a wallet: you choose at the door.</span></p>`}
       ${known() ? '' : backHTML()}
       <p class="tchips"><span>PRIVATE ROLES</span><span>SECRET SLATES</span><span>SEALED BY ZAMA FHE</span></p>
+      <p class="tpages"><a href="/?guide">${ico('book', 16)} HOW TO PLAY</a><a href="/?proof">${ico('seal', 16)} EVERY GAME, PROVEN</a><a href="/?judge">${ico('scroll', 16)} FOR JUDGES</a></p>
       <div class="tbarhook"><b>THE CASTLE’S TASK BAR</b><div class="tbarw"><div class="tbarf"></div>${[0, 1, 2, 3].map(i => `<i style="--i:${i}"></i>`).join('')}</div><span>Every guest works. Not every guest is helping.</span></div>`
   const card = (k: string, t: string, d: string, icon: string) => `<article class="tcard"><span class="tnum">${k}</span>${ico(icon, 32)}<h3>${t}</h3><p>${d}</p></article>`
   const locked = (t: string, d: string) => `<article class="tlock"><div class="tlseal">${ico('seal', 32)}</div><h3>${t}</h3><p>${d}</p></article>`
   const chron = [['DAY 2', 'Lena stood at the Kitchen task a whole bell. The bar did not move.'], ['NIGHT 2', 'Three candles burned on the Turret altar. The Hollow chose Theo.'],
     ['THE SLATE', 'Five chalked Theo. Theo was banished.'], ['THE TRUTH', 'Theo was a Keeper. Lena was Hollow all along.']]
   return `<div class="titlescr">
-    <header class="tbar"><b class="tlogo">${ico('candle', 16)} HOLLOWMERE</b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button><a href="/?judge">JUDGES</a></nav></header>
+    <header class="tbar"><b class="tlogo">${ico('candle', 16)} HOLLOWMERE</b><nav><button data-act="tgo" data-id="3">GAMEPLAY</button><button data-act="tgo" data-id="4">HOW TO PLAY</button><button data-act="tgo" data-id="5">CONTROLS</button><button data-act="tgo" data-id="1">SEALED</button><button data-act="tgo" data-id="2">CHRONICLE</button><a href="/?guide">GUIDE</a><a href="/?proof">PROOF</a><a href="/?judge">JUDGES</a></nav></header>
     <p class="phonenote">Best on a computer. On a phone: drag to walk, tap to act, tap a room on the map to go there.</p>
     <section class="thero">
       <div class="tmenu">${panel === 'setup' ? setupHTML() : panel === 'mode' ? modeHTML() : panel === 'guest' ? guestHTML() : panel === 'room' ? roomHTML() : panel === 'lobby' && known() ? lobbyHTML() : hero}</div>
@@ -2466,7 +2468,7 @@ function titleHTML(panel: 'mode' | 'guest' | 'setup' | 'room' | 'lobby' | null) 
       <ol class="tchron">${chron.map(([d, t], i) => `<li style="--i:${i}" class="${i === 3 ? 'truth' : ''}"><b>${d}</b><span>${t}</span></li>`).join('')}</ol>
       <div class="tcta center"><button class="twaxbtn" data-act="play"><span class="wseal">${ico('seal', 24)}</span>ENTER THE CASTLE</button></div>
       <p class="muted small center">Empty seats are filled by bot guests, so you can always start alone.</p>
-      <p class="muted small center"><a class="gold" href="/?proof" target="_blank" rel="noopener">Every game on the contract, checked against its proofs ↗</a> (no wallet)</p></section>
+      <p class="muted small center"><a class="gold" href="/?proof">Every game on the contract, checked against its proofs</a> · <a class="gold" href="/?guide">How to play</a> · <a class="gold" href="/?judge">For judges</a> (no wallet)</p></section>
   </div>`
 }
 document.addEventListener('click', e => { const t = (e.target as HTMLElement).closest?.('.tg'); document.querySelectorAll('.tg.on').forEach(o => o !== t && o.classList.remove('on')); t?.classList.toggle('on') })

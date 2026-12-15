@@ -25,6 +25,7 @@ const config: HardhatUserConfig = {
   etherscan: {
     apiKey: vars.get("ETHERSCAN_API_KEY", ""), // one key: Etherscan API V2 (per-network keys use the retired V1)
   },
+  blockscout: { enabled: true }, // `hardhat verify` also verifies on eth-sepolia.blockscout.com (built-in chain, no key)
   gasReporter: {
     currency: "USD",
     enabled: process.env.REPORT_GAS ? true : false,

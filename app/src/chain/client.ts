@@ -6,7 +6,7 @@ import ABI from './Hollowmere.abi.json' with { type: 'json' }
 
 export const NONE = 255
 export type ChainInfo = {
-  network: string; chainId: number; rpc?: string; hollowmere: string
+  network: string; chainId: number; rpc?: string; hollowmere: string; silver?: string // silver: the cSILVER (ERC-7984) token
   fhevm: { gatewayChainId: number; ACLAddress: string; KMSVerifierAddress: string; InputVerifierAddress: string } | null
 }
 export type DayMove = { botch?: boolean; candles?: number; slate?: number | null; join?: boolean; earned?: number; order?: number } // earned: today's coins; order: items to buy | used up << 4
@@ -118,15 +118,17 @@ export class Seat {
   seatOf(who = this.address) { return this.c.seatOf(this.id, who).then(Number) }
 
   /** Decrypt handles this wallet is allowed to read (one signed key-pair per session, as Zama's SDK intends). */
-  private async decrypt(handles: string[]) {
+  /** One signature covers both contracts: the game's handles and your cSILVER balance. */
+  private async decrypt(handles: string[], contract = this.info.hollowmere) {
+    const list = [this.info.hollowmere, ...this.info.silver ? [this.info.silver] : []]
     if (!this.auth) {
       const kp = this.fhe.generateKeypair(), start = Math.floor(Date.now() / 1000)
-      const e = this.fhe.createEIP712(kp.publicKey, [this.info.hollowmere], start, 1)
+      const e = this.fhe.createEIP712(kp.publicKey, list, start, 1)
       const types = { UserDecryptRequestVerification: e.types.UserDecryptRequestVerification }
       this.auth = { pub: kp.publicKey, priv: kp.privateKey, sig: await this.wallet.signTypedData(e.domain, types, e.message), start }
     }
     const a = this.auth
-    return retry(() => this.fhe.userDecrypt(handles.map(handle => ({ handle, contractAddress: this.info.hollowmere })), a.priv, a.pub, a.sig, [this.info.hollowmere], this.address, a.start, 1))
+    return retry(() => this.fhe.userDecrypt(handles.map(handle => ({ handle, contractAddress: contract })), a.priv, a.pub, a.sig, list, this.address, a.start, 1))
   }
   async myRole() { const s = await this.seatOf(), h = await this.c.roleHandle(this.id, s); return !!(await this.decrypt([h]))[h] }
   async myMates() {
@@ -157,8 +159,12 @@ export class Seat {
     return Number((await this.decrypt([h]))[h] ?? 0)
   }
   /** The relic in your pocket now (a Ward that turned a blade is gone). */
-  /** Your coins and bag as the contract holds them (sealed: only your key reads them). */
-  async myPurse() { const s = await this.seatOf(), [p, b] = [await this.c.purseHandle(this.id, s), await this.c.bagHandle(this.id, s)], r = await this.decrypt([p, b]); return { coins: Number(r[p] ?? 0), bag: Number(r[b] ?? 0) } }
+  /** Your cSILVER (ERC-7984) balance, decrypted with your key; null on a contract without the token. */
+  async mySilver() {
+    if (!this.info.silver) return null
+    const h: string = await new ethers.Contract(this.info.silver, ['function confidentialBalanceOf(address) view returns (bytes32)'], this.c.runner).confidentialBalanceOf(this.address)
+    return h === ethers.ZeroHash ? 0 : Number((await this.decrypt([h], this.info.silver))[h] ?? 0)
+  }
   async myRelic() { const h = await this.c.relicHandle(this.id, await this.seatOf()); return Number((await this.decrypt([h]))[h] ?? 0) }
 
   /** Your own input: on a worker thread in the browser on Sepolia, right here otherwise. */

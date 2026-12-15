@@ -164,9 +164,9 @@ describe("Hollowmere (FHE)", function () {
       const t = await Table.open(9, 2, 2);
       const { hollow, keepers } = await rolesOf(t);
       const SPARE = Number(await t.c.SPARE());
-      await t.day({ [hollow[0]]: { earned: 39, order: 4 } }); // one coin short of a dagger
+      await t.day({ [hollow[0]]: { earned: 24, order: 4 } }); // one coin short of a dagger
       expect(await t.bag(hollow[0])).to.equal(0);
-      expect(await t.purse(hollow[0])).to.equal(39);
+      expect(await t.purse(hollow[0])).to.equal(24);
       expect((await t.night({ [hollow[0]]: { blade: SPARE + keepers[0] } })).victim).to.equal(NONE);
     });
 
@@ -179,13 +179,48 @@ describe("Hollowmere (FHE)", function () {
         [hollow[1]]: { earned: 50, order: 4 }, // one dagger on the shelf: only the first order gets it
       });
       expect(await t.bag(keepers[0])).to.equal(1 | 2);
-      expect(await t.purse(keepers[0])).to.equal(100 - 20 - 15);
+      expect(await t.purse(keepers[0])).to.equal(100 - 20 - 20);
       const got = [await t.bag(hollow[0]), await t.bag(hollow[1])];
       expect(got.filter((b) => b === 4).length).to.equal(1);
-      await expect(fhevm.userDecryptEuint(FhevmType.euint16, await t.c.purseHandle(t.id, keepers[0]), t.addr, t.seats[keepers[1]])).to.be.rejected;
+      await expect(fhevm.userDecryptEuint(FhevmType.euint64, await t.silver.confidentialBalanceOf(t.seats[keepers[0]].address), await t.silver.getAddress(), t.seats[keepers[1]])).to.be.rejected;
       await t.night();
       await t.day({ [keepers[0]]: { order: 1 << 4 } }); // the shield turned a dagger by day: used up
       expect(await t.bag(keepers[0])).to.equal(2);
+    });
+
+    it("cSILVER: the shop's prices are the castle's, so a dagger bought with exactly 25 lets a paid kill through", async () => {
+      const t = await Table.open(9, 2, 2);
+      const { hollow, keepers } = await rolesOf(t);
+      const src = readFileSync(`${__dirname}/../../app/src/engine.ts`, "utf8");
+      const cost = (n: string) => Number(new RegExp(`${n}_COST = (\\d+)`).exec(src)![1]);
+      for (const [k, n] of ["SHIELD", "ANTIDOTE", "DAGGER", "POISON"].entries()) expect(Number(await t.c.price(k)), n).to.equal(cost(n));
+      await t.day({ [hollow[0]]: { earned: 25, order: 4 } }); // spent down to the last coin, as the castle allows
+      expect(await t.bag(hollow[0])).to.equal(4);
+      expect(await t.purse(hollow[0])).to.equal(0);
+      expect((await t.night({ [hollow[0]]: { blade: Number(await t.c.SPARE()) + keepers[0] } })).victim).to.equal(keepers[0]);
+    });
+
+    it("cSILVER: a day's silver is capped, and an order is paid in full or not at all", async () => {
+      const t = await Table.open(9, 2, 2);
+      const { keepers } = await rolesOf(t);
+      await t.day({ [keepers[0]]: { earned: 60000 }, [keepers[1]]: { earned: 30, order: 1 | 2 } }); // a forged haul; 40 owed, 30 held
+      expect(await t.purse(keepers[0])).to.equal(Number(await t.c.EARN_CAP()));
+      expect(await t.bag(keepers[1])).to.equal(0);
+      expect(await t.purse(keepers[1])).to.equal(30);
+    });
+
+    it("cSILVER is a standard ERC-7984 token: only the game mints or spends, and players can pass silver privately", async () => {
+      const t = await Table.open(9, 2, 2);
+      const { keepers } = await rolesOf(t);
+      const [a, b] = [keepers[0], keepers[1]], tok = await t.silver.getAddress();
+      await expect(t.silver.connect(t.outsider).mint(t.outsider.address, ethers.ZeroHash)).to.be.revertedWithCustomError(t.silver, "NotGame");
+      await expect(t.silver.connect(t.outsider).spend(t.seats[a].address, ethers.ZeroHash)).to.be.revertedWithCustomError(t.silver, "NotGame");
+      await expect(t.silver.setGame(t.outsider.address)).to.be.revertedWithCustomError(t.silver, "GameAlreadySet");
+      expect([await t.silver.symbol(), Number(await t.silver.decimals())]).to.deep.equal(["cSILVER", 0]);
+      await t.day({ [a]: { earned: 50 } });
+      const inp = await fhevm.createEncryptedInput(tok, t.seats[a].address).add64(10).encrypt();
+      await (await t.silver.connect(t.seats[a])["confidentialTransfer(address,bytes32,bytes)"](t.seats[b].address, inp.handles[0], inp.inputProof)).wait();
+      expect([await t.purse(a), await t.purse(b)]).to.deep.equal([40, 10]);
     });
 
     it("a bought shield turns the ritual blade once, like a Ward", async () => {

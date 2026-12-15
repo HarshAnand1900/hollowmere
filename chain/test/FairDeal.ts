@@ -2,7 +2,7 @@
 // deal has exactly k Hollow. Quick in the suite; the published run: DEALS=5000 npx hardhat test test/FairDeal.ts
 import { expect } from "chai";
 import { ethers, fhevm } from "hardhat";
-import { Hollowmere, Hollowmere__factory } from "../types";
+import { deployGame } from "./harness";
 
 describe("the deal is fair (many encrypted deals)", function () {
   it("every seat is dealt Hollow about k/n of the time, and every deal has exactly k", async function () {
@@ -10,7 +10,7 @@ describe("the deal is fair (many encrypted deals)", function () {
     const DEALS = Number(process.env.DEALS ?? 60), n = 9, k = 2;
     this.timeout(0);
     const s = await ethers.getSigners();
-    const c = (await ((await ethers.getContractFactory("Hollowmere")) as Hollowmere__factory).deploy()) as Hollowmere;
+    const { c } = await deployGame();
     const addr = await c.getAddress(), seats = s.slice(1, n + 1), hits = Array(n).fill(0);
     for (let d = 0; d < DEALS; d++) {
       await (await c.connect(seats[0]).createGame(seats.map((x) => x.address), k, 2, 3, 600)).wait();
